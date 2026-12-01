@@ -340,7 +340,7 @@
       font-weight: 700;
       cursor: help;
       display: inline;
-       unicode-bidi: inherit;
+      unicode-bidi: inherit;
     }
     .waqaf-mark.waqaf-stop { color: #b45309; }
     .waqaf-mark.waqaf-no { color: #dc2626; }
@@ -393,6 +393,35 @@
   </style>
 </head>
 <body>
+
+<script>
+  // Didefinisikan secara sinkron sebelum elemen <img> dirender agar onerror tidak memicu TypeError saat module script masih dimuat
+  window.DEFAULT_LOGO_URL = "https://res.cloudinary.com/dtz0urit6/image/upload/q_auto:best,f_jpg/cloudinary-tools-uploads/zuysgcrfwauklihxsvut";
+  window.FALLBACK_LOGO_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 90">' +
+      '<rect width="320" height="90" rx="14" fill="#ffffff"/>' +
+      '<circle cx="46" cy="45" r="24" fill="#059669"/>' +
+      '<path d="M35 45 L43 53 L58 36" stroke="#ffffff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<text x="84" y="53" font-family="Plus Jakarta Sans, sans-serif" font-size="27" font-weight="800" fill="#059669">Murojaahku</text>' +
+    '</svg>'
+  );
+  window.handleBrandLogoError = function(imgEl) {
+    if (!imgEl) return;
+    try {
+      var savedLocal = localStorage.getItem("murajaahku_custom_logo_v2");
+      if (savedLocal && imgEl.src !== savedLocal && savedLocal.indexOf("d6lp3yfavfkvuiqjvlxi") === -1) {
+        imgEl.src = savedLocal;
+        return;
+      }
+    } catch (e) {}
+    if (imgEl.src !== window.DEFAULT_LOGO_URL) {
+      imgEl.src = window.DEFAULT_LOGO_URL;
+      return;
+    }
+    imgEl.onerror = null;
+    imgEl.src = window.FALLBACK_LOGO_SVG;
+  };
+</script>
 
 <!-- ANIMASI MEMUAT SAAT WEB DIBUKA (TANPA LOGO) -->
 <div id="appSplashLoader">
@@ -463,31 +492,8 @@
   // ============================================================================
   const SUPABASE_URL = "https://panpejzadufainlnoocw.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_2cQGA-G-t_GO3MOsfSMdIg_TOvYlBfh";
-  const DEFAULT_LOGO_URL = "https://res.cloudinary.com/dtz0urit6/image/upload/q_auto:best,f_jpg/cloudinary-tools-uploads/zuysgcrfwauklihxsvut";
-
-  const FALLBACK_LOGO_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(`
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 90">
-      <rect width="320" height="90" rx="14" fill="#ffffff"/>
-      <circle cx="46" cy="45" r="24" fill="#059669"/>
-      <path d="M35 45 L43 53 L58 36" stroke="#ffffff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="84" y="53" font-family="Plus Jakarta Sans, sans-serif" font-size="27" font-weight="800" fill="#059669">Murojaahku</text>
-    </svg>
-  `);
-
-  window.handleBrandLogoError = function(imgEl) {
-    if (!imgEl) return;
-    const savedLocal = localStorage.getItem("murajaahku_custom_logo_v2");
-    if (savedLocal && imgEl.src !== savedLocal && !savedLocal.includes("d6lp3yfavfkvuiqjvlxi")) {
-      imgEl.src = savedLocal;
-      return;
-    }
-    if (imgEl.src !== DEFAULT_LOGO_URL) {
-      imgEl.src = DEFAULT_LOGO_URL;
-      return;
-    }
-    imgEl.onerror = null;
-    imgEl.src = FALLBACK_LOGO_SVG;
-  };
+  const DEFAULT_LOGO_URL = window.DEFAULT_LOGO_URL;
+  const FALLBACK_LOGO_SVG = window.FALLBACK_LOGO_SVG;
 
   window.togglePasswordVisibility = function(inputId, btnEl) {
     const inp = document.getElementById(inputId);
@@ -611,6 +617,12 @@
     ustazEvalStep: 1,
     ustazSelectedPesertaId: "",
     ustazForceReplaceMode: false,
+    ustazDraftPesertaId: "",
+    ustazDraftDate: "",
+    ustazDraftSurahNo: 78,
+    ustazDraftAyatAwal: 1,
+    ustazDraftAyatAkhir: 40,
+    ustazDraftCatatan: "",
     selectedDate: new Date().toISOString().split("T")[0],
     appLogoUrl: (() => {
       const saved = localStorage.getItem("murajaahku_custom_logo_v2");
@@ -1055,6 +1067,40 @@
     savePreviewDB();
   }
 
+  // FUNGSI REFRESH DATA REAL-TIME DI DALAM RUANGAN TANPA RELOAD HALAMAN WEB
+  window.refreshRoomData = async function() {
+    const btn = document.getElementById("btnRefreshRoom");
+    const icon = document.getElementById("refreshRoomIcon");
+    if (btn) btn.disabled = true;
+    if (icon) icon.style.animation = "splashSpin 0.7s linear infinite";
+
+    try {
+      if (HAS_REAL_SUPABASE && supabase) {
+        await loadAllFromSupabase();
+      } else {
+        ensureLocalDefaultData();
+        try {
+          state.roomGeneralFeedbacks = JSON.parse(localStorage.getItem("murajaahku_room_notes_v1") || "{}");
+        } catch (e) {}
+      }
+
+      if (state.unlockedRoom?.id) {
+        const latestRoom = state.db.ruang_belajar.find(r => r.id === state.unlockedRoom.id);
+        if (latestRoom) state.unlockedRoom = latestRoom;
+      }
+
+      renderApp();
+      showToast("Data ruangan berhasil diperbarui!");
+    } catch (err) {
+      showToast("Gagal memperbarui data ruangan, coba lagi.", true);
+    } finally {
+      const btnAfter = document.getElementById("btnRefreshRoom");
+      const iconAfter = document.getElementById("refreshRoomIcon");
+      if (btnAfter) btnAfter.disabled = false;
+      if (iconAfter) iconAfter.style.animation = "";
+    }
+  };
+
   function getMenuByRole() {
     if (state.role === "public") {
       return [
@@ -1127,10 +1173,12 @@
         } else if (state.ustazEvalStep > 1) {
           state.ustazEvalStep = 1;
           state.ustazSelectedPesertaId = "";
+          state.ustazDraftPesertaId = "";
           state.ustazForceReplaceMode = false;
         } else {
           state.ustazActiveRoomId = null;
           state.ustazSelectedPesertaId = "";
+          state.ustazDraftPesertaId = "";
           state.ustazForceReplaceMode = false;
         }
       }
@@ -1183,7 +1231,7 @@
     if (HAS_REAL_SUPABASE && supabase && state.role === "admin") {
       try { await supabase.auth.signOut(); } catch (e) {}
     }
-    state.role = "public"; state.currentUser = null; state.ustazActiveRoomId = null; state.ustazSelectedPesertaId = ""; state.activeMenu = "beranda";
+    state.role = "public"; state.currentUser = null; state.ustazActiveRoomId = null; state.ustazSelectedPesertaId = ""; state.ustazDraftPesertaId = ""; state.activeMenu = "beranda";
     showToast("Berhasil keluar"); renderApp();
   };
 
@@ -1444,10 +1492,15 @@
     `;
   }
 
-  window.enterRoomWithCode = function() {
+  window.enterRoomWithCode = async function() {
     const inp = document.getElementById("roomCodeInput");
     const code = (inp ? inp.value : "").trim().toUpperCase();
     if (!code) return showToast("Masukkan kode ruangan terlebih dahulu!", true);
+
+    if (HAS_REAL_SUPABASE && supabase) {
+      try { await loadAllFromSupabase(); } catch (e) {}
+    }
+
     const room = state.db.ruang_belajar.find(r => (r.kode_ruang || "").toUpperCase() === code);
     if (!room) return showToast("Kode ruangan tidak ditemukan!", true);
     
@@ -1457,7 +1510,11 @@
     const roomSetorans = state.db.setoran
       .filter(s => s.ruang_id === room.id && s.status_feedback !== "Menunggu Evaluasi")
       .sort((a, b) => String(b.tanggal_kegiatan || "").localeCompare(String(a.tanggal_kegiatan || "")));
-    state.publicSelectedDate = roomSetorans.length > 0 ? roomSetorans[0].tanggal_kegiatan : new Date().toISOString().split("T")[0];
+    const roomKehadirans = state.db.kehadiran
+      .filter(k => k.ruang_id === room.id)
+      .sort((a, b) => String(b.tanggal_kegiatan || "").localeCompare(String(a.tanggal_kegiatan || "")));
+    const latestAllDates = [roomSetorans[0]?.tanggal_kegiatan, roomKehadirans[0]?.tanggal_kegiatan].filter(Boolean).sort((a, b) => b.localeCompare(a));
+    state.publicSelectedDate = latestAllDates.length > 0 ? latestAllDates[0] : new Date().toISOString().split("T")[0];
     state.activeMenu = "ruang_publik";
     renderApp();
   };
@@ -1481,7 +1538,7 @@
 
     const filteredPesertaForProgress = pesertaList.filter(p => state.publicSelectedPesertaId === "ALL" || p.id === state.publicSelectedPesertaId);
     const activeGeneralFeedback = isLatestMode
-      ? getRoomGeneralFeedback(room.id, null)
+      ? null
       : getRoomGeneralFeedback(room.id, selectedDate);
 
     container.innerHTML = `
@@ -1501,6 +1558,9 @@
                 <i class="ri-arrow-left-line"></i> Kembali ke Ruang Pembimbing
               </button>
             ` : ''}
+            <button type="button" id="btnRefreshRoom" class="btn btn-sm" style="background:#ffffff;color:var(--primary-dark);box-shadow:0 4px 12px rgba(0,0,0,0.08);" onclick="window.refreshRoomData()" title="Perbarui data terbaru tanpa reload web">
+              <i class="ri-refresh-line" id="refreshRoomIcon"></i> Refresh
+            </button>
             <button type="button" class="btn btn-sm" style="background:${isLatestMode ? '#ffffff' : 'rgba(255,255,255,0.18)'};color:${isLatestMode ? 'var(--primary-dark)' : '#ffffff'};" onclick="window.setPublicRoomMode('latest')">
               <i class="ri-award-line"></i> Progres Terakhir
             </button>
@@ -1536,15 +1596,17 @@
             <i class="${isLatestMode ? 'ri-line-chart-line' : 'ri-calendar-check-line'}"></i>
             ${isLatestMode ? 'Ringkasan Progres Terakhir Semua Peserta' : `Detail Riwayat Tanggal: ${hariPilih}, ${selectedDate}`}
           </span>
-          ${isLatestMode ? `
-            <button type="button" class="btn btn-outline btn-sm" onclick="window.setPublicRoomMode('by_date')">
-              <i class="ri-calendar-event-line"></i> Cek Detail per Tanggal
-            </button>
-          ` : `
-            <button type="button" class="btn btn-soft btn-sm" onclick="window.setPublicRoomMode('latest')">
-              <i class="ri-arrow-go-back-line"></i> Kembali ke Progres Terakhir
-            </button>
-          `}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${isLatestMode ? `
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.setPublicRoomMode('by_date')">
+                <i class="ri-calendar-event-line"></i> Cek Detail per Tanggal
+              </button>
+            ` : `
+              <button type="button" class="btn btn-soft btn-sm" onclick="window.setPublicRoomMode('latest')">
+                <i class="ri-arrow-go-back-line"></i> Kembali ke Progres Terakhir
+              </button>
+            `}
+          </div>
         </div>
 
         ${isLatestMode ? `
@@ -1606,17 +1668,95 @@
               return String(b.created_at || b.id || "").localeCompare(String(a.created_at || a.id || ""));
             });
 
+          const allPesertaKehadiran = kehadiranRoom
+            .filter(k => k.peserta_id === p.id)
+            .sort((a, b) => {
+              const cmp = String(b.tanggal_kegiatan || "").localeCompare(String(a.tanggal_kegiatan || ""));
+              if (cmp !== 0) return cmp;
+              return String(b.created_at || b.id || "").localeCompare(String(a.created_at || a.id || ""));
+            });
+
+          const latestSetoran = allPesertaSetoran[0] || null;
+          const latestKehadiran = allPesertaKehadiran[0] || null;
+
+          // Cek apakah di pertemuan terakhir (atau di tanggal yang dipilih) peserta berstatus Izin atau Sakit
+          const activeKhd = isLatestMode
+            ? latestKehadiran
+            : (kehadiranRoom.find(k => k.peserta_id === p.id && k.tanggal_kegiatan === selectedDate) || null);
+
+          const activeKhdStatus = String(activeKhd?.status_kehadiran || "").trim();
+          const activeKhdLower = activeKhdStatus.toLowerCase();
+          const isIzinOrSakit = Boolean(
+            activeKhd &&
+            ["izin", "sakit"].includes(activeKhdLower) &&
+            (
+              !isLatestMode ||
+              !latestSetoran ||
+              String(activeKhd.tanggal_kegiatan) >= String(latestSetoran.tanggal_kegiatan)
+            )
+          );
+
+          if (isIzinOrSakit) {
+            const izinSakitDate = activeKhd.tanggal_kegiatan;
+            const prevSetoran = allPesertaSetoran.find(x => String(x.tanggal_kegiatan) < String(izinSakitDate)) || null;
+            const prevHadirKhd = allPesertaKehadiran.find(
+              k => String(k.tanggal_kegiatan) < String(izinSakitDate) && String(k.status_kehadiran || "").trim().toLowerCase() === "hadir"
+            ) || null;
+            const lastPresentDate = [prevSetoran?.tanggal_kegiatan, prevHadirKhd?.tanggal_kegiatan]
+              .filter(Boolean)
+              .sort((a, b) => String(b).localeCompare(String(a)))[0] || null;
+
+            const isSakit = activeKhdLower === "sakit";
+            const statusBg = isSakit ? "#fef3c7" : "#e0f2fe";
+            const statusColor = isSakit ? "#92400e" : "#075985";
+            const statusBorder = isSakit ? "#f59e0b" : "#38bdf8";
+            const statusIcon = isSakit ? "ri-hospital-line" : "ri-information-line";
+            const statusLabel = isSakit ? "SAKIT" : "IZIN";
+
+            return `
+              <div class="list-row" style="align-items:flex-start;margin-bottom:12px;">
+                <div class="row-left">
+                  <div class="avatar-circle">${p.nama_peserta.charAt(0).toUpperCase()}</div>
+                  <div class="row-info" style="width:100%;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <div>
+                        <h4>${p.nama_peserta}</h4>
+                        <span style="font-size:0.76rem;color:${statusColor};font-weight:700;">
+                          <i class="ri-calendar-event-line"></i> Status Kehadiran (${getIndonesianDayName(izinSakitDate)}, ${izinSakitDate}): <strong>${statusLabel}</strong>
+                        </span>
+                      </div>
+                      <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:99px;font-size:0.84rem;font-weight:800;letter-spacing:0.04em;background:${statusBg};color:${statusColor};border:1.5px solid ${statusBorder};">
+                        <i class="${statusIcon}" style="font-size:1rem;"></i> ${statusLabel}
+                      </span>
+                    </div>
+                    <div style="margin-top:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px;">
+                      <p style="color:#0f172a;font-weight:700;font-size:0.84rem;margin:0;">
+                        <i class="ri-calendar-check-line" style="color:var(--primary-dark);"></i> Tanggal Terakhir Hadir:
+                        <strong>${lastPresentDate ? `${getIndonesianDayName(lastPresentDate)}, ${lastPresentDate}` : 'Belum ada riwayat kehadiran'}</strong>
+                      </p>
+                      <p style="color:#0f172a;font-weight:700;font-size:0.84rem;margin-top:5px;">
+                        <i class="ri-book-open-line" style="color:var(--primary-dark);"></i> Surah yang Dibaca:
+                        <strong>${prevSetoran ? `QS. ${prevSetoran.nama_surah} (Ayat ${prevSetoran.ayat_awal}–${prevSetoran.ayat_akhir})` : 'Belum ada riwayat bacaan'}</strong>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+
           const s = isLatestMode
-            ? (allPesertaSetoran[0] || null)
+            ? latestSetoran
             : (setoranRoom.find(x => x.peserta_id === p.id && x.tanggal_kegiatan === selectedDate) || null);
 
           const refDate = isLatestMode ? null : selectedDate;
           const khd = isLatestMode
-            ? (s ? kehadiranRoom.find(k => k.peserta_id === p.id && k.tanggal_kegiatan === s.tanggal_kegiatan) : null)
-            : (kehadiranRoom.find(k => k.peserta_id === p.id && k.tanggal_kegiatan === selectedDate) || null);
+            ? (s ? kehadiranRoom.find(k => k.peserta_id === p.id && k.tanggal_kegiatan === s.tanggal_kegiatan) : latestKehadiran)
+            : activeKhd;
 
           const progSurah = getActiveSurahProgressInfo(p, s, refDate);
           const badgeClass = s ? (s.status_feedback === "Lulus" ? "badge-lulus" : "badge-mengulang") : "";
+          const khdBadgeClass = khd?.status_kehadiran === "Tidak hadir" ? "badge-alpa" : "badge-hadir";
 
           return `
             <div class="list-row" style="align-items:flex-start;margin-bottom:12px;">
@@ -1629,7 +1769,7 @@
                       ${isLatestMode && s ? `<span style="font-size:0.74rem;color:var(--text-muted);font-weight:600;"><i class="ri-time-line"></i> Setoran Terakhir: ${getIndonesianDayName(s.tanggal_kegiatan)}, ${s.tanggal_kegiatan}</span>` : ''}
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                      ${khd ? `<span class="badge badge-hadir">${khd.status_kehadiran}</span>` : ''}
+                      ${khd ? `<span class="badge ${khdBadgeClass}">${khd.status_kehadiran}</span>` : ''}
                       ${s ? `<span class="badge ${badgeClass}">${s.status_feedback}</span>` : ''}
                       <span class="badge badge-lulus">QS. ${progSurah.namaSurah} • ${progSurah.lulusCount} / ${progSurah.totalAyatTarget} Ayat (${progSurah.persen}%)</span>
                     </div>
@@ -2260,6 +2400,7 @@
     state.role = "ustaz";
     state.ustazActiveRoomId = null;
     state.ustazSelectedPesertaId = "";
+    state.ustazDraftPesertaId = "";
     state.activeMenu = "ustaz_ringkasan";
     showToast(`Selamat datang, ${state.currentUser.nama_lengkap}`);
     renderApp();
@@ -2332,6 +2473,33 @@
   };
 
   let ustazSelectedCategories = []; let ustazSelectedStatus = "Lulus";
+
+  function initUstazDraftIfNeeded(selectedPeserta, selectedDate, existingSetoranToday) {
+    if (!selectedPeserta) return;
+    if (state.ustazDraftPesertaId === selectedPeserta.id && state.ustazDraftDate === selectedDate) {
+      return;
+    }
+    const continuation = getNextContinuationPoint(selectedPeserta, selectedDate);
+    const defaultSurahNo = existingSetoranToday ? existingSetoranToday.surah_no : continuation.surahNo;
+    const defaultSurahObj = getSurahByNo(defaultSurahNo);
+    state.ustazDraftPesertaId = selectedPeserta.id;
+    state.ustazDraftDate = selectedDate;
+    state.ustazDraftSurahNo = Number(defaultSurahNo);
+    state.ustazDraftAyatAwal = existingSetoranToday ? Number(existingSetoranToday.ayat_awal) : Number(continuation.ayatAwal);
+    state.ustazDraftAyatAkhir = existingSetoranToday ? Number(existingSetoranToday.ayat_akhir) : Math.min(defaultSurahObj.ayat, Number(continuation.ayatAkhir));
+    state.ustazDraftCatatan = existingSetoranToday?.catatan_manual || "";
+  }
+
+  function syncUstazDraftFromDom() {
+    const selSurah = document.getElementById("ustazSurahSelect");
+    const inpAwal = document.getElementById("ustazAyatAwal");
+    const inpAkhir = document.getElementById("ustazAyatAkhir");
+    const inpCat = document.getElementById("ustazCatatanInput");
+    if (selSurah) state.ustazDraftSurahNo = Number(selSurah.value);
+    if (inpAwal) state.ustazDraftAyatAwal = Number(inpAwal.value || 1);
+    if (inpAkhir) state.ustazDraftAyatAkhir = Number(inpAkhir.value || 1);
+    if (inpCat) state.ustazDraftCatatan = inpCat.value;
+  }
 
   function renderUstazRingkasan(container) {
     const ustaz = state.currentUser; if (!ustaz) return renderLoginPortal(container);
@@ -2515,10 +2683,8 @@
     const existingHadirToday = selectedPeserta ? state.db.kehadiran.find(k => k.peserta_id === selectedPeserta.id && k.tanggal_kegiatan === selectedDate) : null;
 
     const continuation = selectedPeserta ? getNextContinuationPoint(selectedPeserta, selectedDate) : { surahNo: 78, ayatAwal: 1, ayatAkhir: 40, lastInfo: "" };
-    const defaultSurahNo = existingSetoranToday ? existingSetoranToday.surah_no : continuation.surahNo;
-    const defaultSurahObj = getSurahByNo(defaultSurahNo);
-    const defaultAyatAwal = existingSetoranToday ? existingSetoranToday.ayat_awal : continuation.ayatAwal;
-    const defaultAyatAkhir = existingSetoranToday ? existingSetoranToday.ayat_akhir : continuation.ayatAkhir;
+    initUstazDraftIfNeeded(selectedPeserta, selectedDate, existingSetoranToday);
+    const activeDraftSurahObj = getSurahByNo(state.ustazDraftSurahNo);
 
     const allFeedbackCats = getFeedbackCategories();
 
@@ -2539,6 +2705,9 @@
           <span class="badge ${state.ustazEvalStep === 3 ? 'badge-lulus' : 'badge-kode'}" style="cursor:${selectedPeserta ? 'pointer' : 'not-allowed'};padding:6px 10px;opacity:${selectedPeserta ? 1 : 0.5};" onclick="${selectedPeserta ? 'window.goToUstazStep(3)' : ''}">3. Input / Edit Setoran</span>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="btnRefreshRoom" class="btn btn-soft btn-sm" onclick="window.refreshRoomData()" title="Perbarui data ruangan">
+            <i class="ri-refresh-line" id="refreshRoomIcon"></i> Refresh
+          </button>
           <button type="button" class="btn btn-soft btn-sm" onclick="window.openEditRoomModal('${activeRoom.id}')">
             <i class="ri-edit-2-line"></i> Edit Ruang
           </button>
@@ -2553,8 +2722,15 @@
     `;
 
     if (state.ustazEvalStep === 1) {
-      const filledPeserta = pesertaRoom.filter(p => state.db.setoran.some(s => s.peserta_id === p.id && s.tanggal_kegiatan === selectedDate && s.status_feedback !== "Menunggu Evaluasi"));
-      const unfilledPeserta = pesertaRoom.filter(p => !state.db.setoran.some(s => s.peserta_id === p.id && s.tanggal_kegiatan === selectedDate && s.status_feedback !== "Menunggu Evaluasi"));
+      const isPesertaDoneOnDate = (p) => {
+        const hasSetoran = state.db.setoran.some(s => s.peserta_id === p.id && s.tanggal_kegiatan === selectedDate && s.status_feedback !== "Menunggu Evaluasi");
+        const kh = state.db.kehadiran.find(k => k.peserta_id === p.id && k.tanggal_kegiatan === selectedDate);
+        const hasIzinSakit = kh && ["izin", "sakit"].includes(String(kh.status_kehadiran || "").trim().toLowerCase());
+        return hasSetoran || hasIzinSakit;
+      };
+
+      const filledPeserta = pesertaRoom.filter(isPesertaDoneOnDate);
+      const unfilledPeserta = pesertaRoom.filter(p => !isPesertaDoneOnDate(p));
       const doneCount = filledPeserta.length;
       const currentGeneralNote = getRoomGeneralFeedback(activeRoom.id, selectedDate)?.text || "";
 
@@ -2602,6 +2778,53 @@
               ${filledPeserta.map(p => {
                 const stToday = state.db.setoran.find(s => s.peserta_id === p.id && s.tanggal_kegiatan === selectedDate && s.status_feedback !== "Menunggu Evaluasi");
                 const khToday = state.db.kehadiran.find(k => k.peserta_id === p.id && k.tanggal_kegiatan === selectedDate);
+                const khStatus = String(khToday?.status_kehadiran || "").trim();
+                const isIzinSakitToday = !stToday && khToday && ["izin", "sakit"].includes(khStatus.toLowerCase());
+
+                if (isIzinSakitToday) {
+                  const prevSetorans = state.db.setoran
+                    .filter(s => s.peserta_id === p.id && s.status_feedback !== "Menunggu Evaluasi" && String(s.tanggal_kegiatan) < String(selectedDate))
+                    .sort((a, b) => String(b.tanggal_kegiatan).localeCompare(String(a.tanggal_kegiatan)));
+                  const prevHadirs = state.db.kehadiran
+                    .filter(k => k.peserta_id === p.id && String(k.tanggal_kegiatan) < String(selectedDate) && String(k.status_kehadiran || "").trim().toLowerCase() === "hadir")
+                    .sort((a, b) => String(b.tanggal_kegiatan).localeCompare(String(a.tanggal_kegiatan)));
+                  const prevSt = prevSetorans[0] || null;
+                  const lastPresentDate = [prevSt?.tanggal_kegiatan, prevHadirs[0]?.tanggal_kegiatan]
+                    .filter(Boolean)
+                    .sort((a, b) => String(b).localeCompare(String(a)))[0] || null;
+
+                  const isSakit = khStatus.toLowerCase() === "sakit";
+                  const statusBg = isSakit ? "#fef3c7" : "#e0f2fe";
+                  const statusColor = isSakit ? "#92400e" : "#075985";
+                  const statusBorder = isSakit ? "#f59e0b" : "#38bdf8";
+                  const statusLabel = isSakit ? "SAKIT" : "IZIN";
+
+                  return `
+                    <div class="list-row" style="margin-bottom:10px;background:#f8fafc;border-color:#cbd5e1;align-items:flex-start;">
+                      <div class="row-left">
+                        <div class="avatar-circle">${p.nama_peserta.charAt(0).toUpperCase()}</div>
+                        <div class="row-info" style="width:100%;">
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <h4>${p.nama_peserta}</h4>
+                            <span style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:99px;font-size:0.8rem;font-weight:800;letter-spacing:0.04em;background:${statusBg};color:${statusColor};border:1.5px solid ${statusBorder};">
+                              <i class="${isSakit ? 'ri-hospital-line' : 'ri-information-line'}"></i> ${statusLabel}
+                            </span>
+                          </div>
+                          <p style="font-size:0.82rem;color:#334155;font-weight:600;margin-top:6px;">
+                            Tanggal Terakhir Hadir: <strong>${lastPresentDate ? `${getIndonesianDayName(lastPresentDate)}, ${lastPresentDate}` : 'Belum ada riwayat'}</strong> •
+                            Surah yang Dibaca: <strong>${prevSt ? `QS. ${prevSt.nama_surah} (Ayat ${prevSt.ayat_awal}–${prevSt.ayat_akhir})` : 'Belum ada riwayat'}</strong>
+                          </p>
+                        </div>
+                      </div>
+                      <div class="row-right">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="window.selectUstazPeserta('${p.id}')">
+                          <i class="ri-user-follow-line"></i> Ubah Kehadiran
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }
+
                 const prog = getActiveSurahProgressInfo(p, stToday, selectedDate);
                 const isLulus = stToday?.status_feedback === "Lulus";
                 return `
@@ -2683,6 +2906,7 @@
     }
 
     if (state.ustazEvalStep === 2) {
+      const isExistingIzinOrSakit = existingHadirToday && ["izin", "sakit"].includes(String(existingHadirToday.status_kehadiran || "").trim().toLowerCase());
       container.innerHTML = `
         ${stepIndicatorHTML}
         <div class="modern-workspace-card" style="max-width:620px;margin:0 auto;">
@@ -2713,9 +2937,15 @@
             <button type="button" class="btn btn-soft" onclick="window.finishAndSelectNextPeserta()">
               <i class="ri-close-line"></i> Batalkan Mengisi
             </button>
-            <button type="button" class="btn btn-primary" onclick="window.goToUstazStep(3)">
-              Lanjut ke Setoran <i class="ri-arrow-right-line"></i>
-            </button>
+            ${isExistingIzinOrSakit ? `
+              <button type="button" class="btn btn-primary" onclick="window.finishAndSelectNextPeserta()">
+                <i class="ri-checkbox-circle-line"></i> Konfirmasi & Selesai
+              </button>
+            ` : `
+              <button type="button" class="btn btn-primary" onclick="window.goToUstazStep(3)">
+                Lanjut ke Setoran <i class="ri-arrow-right-line"></i>
+              </button>
+            `}
           </div>
         </div>
       `;
@@ -2761,16 +2991,16 @@
               <div class="form-group">
                 <label>Surah yang Disetor</label>
                 <select id="ustazSurahSelect" class="form-control" onchange="window.updateUstazSurahMaxAyat(this.value)">
-                  ${JUZ30_SURAHS.map(s => `<option value="${s.no}" ${Number(s.no) === Number(defaultSurahNo) ? 'selected' : ''}>${s.no}. QS. ${s.nama} (${s.ayat} Ayat)</option>`).join("")}
+                  ${JUZ30_SURAHS.map(s => `<option value="${s.no}" ${Number(s.no) === Number(state.ustazDraftSurahNo) ? 'selected' : ''}>${s.no}. QS. ${s.nama} (${s.ayat} Ayat)</option>`).join("")}
                 </select>
               </div>
               <div class="form-group">
                 <label>Ayat Awal</label>
-                <input type="number" id="ustazAyatAwal" class="form-control" min="1" max="${defaultSurahObj.ayat}" value="${defaultAyatAwal}" />
+                <input type="number" id="ustazAyatAwal" class="form-control" min="1" max="${activeDraftSurahObj.ayat}" value="${state.ustazDraftAyatAwal}" oninput="state.ustazDraftAyatAwal = Number(this.value || 1)" />
               </div>
               <div class="form-group">
-                <label id="ustazAyatAkhirLabel">Ayat Akhir (Total ${defaultSurahObj.ayat} Ayat)</label>
-                <input type="number" id="ustazAyatAkhir" class="form-control" min="1" max="${defaultSurahObj.ayat}" value="${defaultAyatAkhir}" />
+                <label id="ustazAyatAkhirLabel">Ayat Akhir (Total ${activeDraftSurahObj.ayat} Ayat)</label>
+                <input type="number" id="ustazAyatAkhir" class="form-control" min="1" max="${activeDraftSurahObj.ayat}" value="${Math.min(activeDraftSurahObj.ayat, state.ustazDraftAyatAkhir)}" oninput="state.ustazDraftAyatAkhir = Number(this.value || 1)" />
               </div>
             </div>
 
@@ -2789,7 +3019,7 @@
 
             <div class="form-group">
               <label>Catatan Pembimbing (Opsional)</label>
-              <input type="text" id="ustazCatatanInput" class="form-control" placeholder="Tulis catatan evaluasi..." value="${existingSetoranToday?.catatan_manual || ''}" />
+              <input type="text" id="ustazCatatanInput" class="form-control" placeholder="Tulis catatan evaluasi..." value="${(state.ustazDraftCatatan || '').replace(/"/g, '&quot;')}" oninput="state.ustazDraftCatatan = this.value" />
             </div>
 
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid #f1f5f9;">
@@ -2849,6 +3079,7 @@
     state.ustazDateLocked = true;
     state.ustazEvalStep = 1;
     state.ustazSelectedPesertaId = "";
+    state.ustazDraftPesertaId = "";
     state.ustazForceReplaceMode = false;
     renderApp();
   };
@@ -2860,6 +3091,7 @@
   window.unlockUstazSessionDate = function() {
     state.ustazDateLocked = false;
     state.ustazSelectedPesertaId = "";
+    state.ustazDraftPesertaId = "";
     state.ustazForceReplaceMode = false;
     renderApp();
   };
@@ -2891,13 +3123,20 @@
   };
   window.finishAndSelectNextPeserta = function() {
     state.ustazSelectedPesertaId = "";
+    state.ustazDraftPesertaId = "";
     state.ustazEvalStep = 1;
     state.ustazForceReplaceMode = false;
     renderApp();
   };
-  window.changeUstazDate = function(val) { state.selectedDate = val; state.ustazForceReplaceMode = false; renderApp(); };
+  window.changeUstazDate = function(val) {
+    state.selectedDate = val;
+    state.ustazDraftPesertaId = "";
+    state.ustazForceReplaceMode = false;
+    renderApp();
+  };
   window.selectUstazPeserta = function(pid) {
     state.ustazSelectedPesertaId = pid;
+    state.ustazDraftPesertaId = "";
     state.ustazForceReplaceMode = false;
     ustazSelectedCategories = [];
     ustazSelectedStatus = "Lulus";
@@ -2906,6 +3145,7 @@
   };
   window.selectUstazPesertaForEdit = function(pid) {
     state.ustazSelectedPesertaId = pid;
+    state.ustazDraftPesertaId = "";
     const existing = state.db.setoran.find(s => s.peserta_id === pid && s.tanggal_kegiatan === state.selectedDate && s.status_feedback !== "Menunggu Evaluasi");
     if (existing) {
       ustazSelectedStatus = existing.status_feedback || "Lulus";
@@ -2919,12 +3159,35 @@
     state.ustazEvalStep = 3;
     renderApp();
   };
-  window.updateUstazSurahMaxAyat = function(surahNo) { const s = getSurahByNo(surahNo); const inp = document.getElementById("ustazAyatAkhir"); if(inp) { inp.max = s.ayat; inp.value = s.ayat; } document.getElementById("ustazAyatAkhirLabel").textContent = `Ayat Akhir (Total ${s.ayat} Ayat)`; };
-  window.setUstazStatusChoice = function(val) { ustazSelectedStatus = val; renderApp(); };
-  window.toggleUstazCategoryChip = function(cat) { const idx = ustazSelectedCategories.indexOf(cat); if(idx >= 0) ustazSelectedCategories.splice(idx, 1); else ustazSelectedCategories.push(cat); renderApp(); };
+  window.updateUstazSurahMaxAyat = function(surahNo) {
+    const s = getSurahByNo(surahNo);
+    state.ustazDraftSurahNo = Number(s.no);
+    state.ustazDraftAyatAwal = 1;
+    state.ustazDraftAyatAkhir = s.ayat;
+    const inpAwal = document.getElementById("ustazAyatAwal");
+    const inpAkhir = document.getElementById("ustazAyatAkhir");
+    const lblAkhir = document.getElementById("ustazAyatAkhirLabel");
+    if (inpAwal) { inpAwal.max = s.ayat; inpAwal.value = 1; }
+    if (inpAkhir) { inpAkhir.max = s.ayat; inpAkhir.value = s.ayat; }
+    if (lblAkhir) { lblAkhir.textContent = `Ayat Akhir (Total ${s.ayat} Ayat)`; }
+  };
+  window.setUstazStatusChoice = function(val) {
+    syncUstazDraftFromDom();
+    ustazSelectedStatus = val;
+    renderApp();
+  };
+  window.toggleUstazCategoryChip = function(cat) {
+    syncUstazDraftFromDom();
+    const idx = ustazSelectedCategories.indexOf(cat);
+    if (idx >= 0) ustazSelectedCategories.splice(idx, 1);
+    else ustazSelectedCategories.push(cat);
+    renderApp();
+  };
 
   window.saveQuickAttendance = async function(pid, status) {
-    const tgl = state.selectedDate; const existingIdx = state.db.kehadiran.findIndex(k => k.peserta_id === pid && k.tanggal_kegiatan === tgl);
+    const tgl = state.selectedDate;
+    const pObj = state.db.peserta.find(p => p.id === pid);
+    const existingIdx = state.db.kehadiran.findIndex(k => k.peserta_id === pid && k.tanggal_kegiatan === tgl);
     if (existingIdx >= 0) {
       state.db.kehadiran[existingIdx].status_kehadiran = status;
       if(HAS_REAL_SUPABASE && supabase) await supabase.from("kehadiran").update({status_kehadiran: status}).eq("id", state.db.kehadiran[existingIdx].id);
@@ -2932,64 +3195,28 @@
       const nK = { id: "khd-" + Date.now(), peserta_id: pid, ruang_id: state.ustazActiveRoomId, tanggal_kegiatan: tgl, hari_kegiatan: getIndonesianDayName(tgl), status_kehadiran: status, keterangan: "" };
       if(HAS_REAL_SUPABASE && supabase) { await supabase.from("kehadiran").insert([{ peserta_id: pid, ruang_id: state.ustazActiveRoomId, tanggal_kegiatan: tgl, hari_kegiatan: getIndonesianDayName(tgl), status_kehadiran: status, keterangan: "" }]); await loadAllFromSupabase(); } else state.db.kehadiran.unshift(nK);
     }
-    savePreviewDB();
-    state.ustazEvalStep = 3;
-    showToast(`Kehadiran ${status} disimpan. Lanjut input setoran.`);
-    renderApp();
-  };
-  window.promptReplaceSetoran = function() {
-    const existing = state.db.setoran.find(s => s.peserta_id === state.ustazSelectedPesertaId && s.tanggal_kegiatan === state.selectedDate && s.status_feedback !== "Menunggu Evaluasi");
-    if (existing) {
-      ustazSelectedStatus = existing.status_feedback || "Lulus";
-      ustazSelectedCategories = Array.isArray(existing.kategori_feedback) ? [...existing.kategori_feedback] : [];
-    }
-    state.ustazForceReplaceMode = true;
-    renderApp();
-  };
-  window.switchUstazSubView = function(subView) {
-    state.ustazSubView = subView;
-    renderApp();
-  };
-  window.goToUstazStep = function(stepNum) {
-    if (stepNum > 1 && !state.ustazSelectedPesertaId) {
-      return showToast("Pilih nama peserta terlebih dahulu!", true);
-    }
-    state.ustazEvalStep = stepNum;
-    renderApp();
-  };
-  window.nextFromStep1 = function() {
-    if (!state.ustazSelectedPesertaId) return showToast("Silakan pilih nama peserta terlebih dahulu!", true);
-    state.ustazEvalStep = 2;
-    renderApp();
-  };
-  window.finishAndSelectNextPeserta = function() {
-    state.ustazSelectedPesertaId = "";
-    state.ustazEvalStep = 1;
-    state.ustazForceReplaceMode = false;
-    renderApp();
-  };
-  window.changeUstazDate = function(val) { state.selectedDate = val; state.ustazForceReplaceMode = false; renderApp(); };
-  window.selectUstazPeserta = function(pid) {
-    state.ustazSelectedPesertaId = pid;
-    state.ustazForceReplaceMode = false;
-    ustazSelectedCategories = [];
-    ustazSelectedStatus = "Lulus";
-    if (pid) state.ustazEvalStep = 2;
-    renderApp();
-  };
-  window.updateUstazSurahMaxAyat = function(surahNo) { const s = getSurahByNo(surahNo); const inp = document.getElementById("ustazAyatAkhir"); if(inp) { inp.max = s.ayat; inp.value = s.ayat; } document.getElementById("ustazAyatAkhirLabel").textContent = `Ayat Akhir (Total ${s.ayat} Ayat)`; };
-  window.setUstazStatusChoice = function(val) { ustazSelectedStatus = val; renderApp(); };
-  window.toggleUstazCategoryChip = function(cat) { const idx = ustazSelectedCategories.indexOf(cat); if(idx >= 0) ustazSelectedCategories.splice(idx, 1); else ustazSelectedCategories.push(cat); renderApp(); };
 
-  window.saveQuickAttendance = async function(pid, status) {
-    const tgl = state.selectedDate; const existingIdx = state.db.kehadiran.findIndex(k => k.peserta_id === pid && k.tanggal_kegiatan === tgl);
-    if (existingIdx >= 0) {
-      state.db.kehadiran[existingIdx].status_kehadiran = status;
-      if(HAS_REAL_SUPABASE && supabase) await supabase.from("kehadiran").update({status_kehadiran: status}).eq("id", state.db.kehadiran[existingIdx].id);
-    } else {
-      const nK = { id: "khd-" + Date.now(), peserta_id: pid, ruang_id: state.ustazActiveRoomId, tanggal_kegiatan: tgl, hari_kegiatan: getIndonesianDayName(tgl), status_kehadiran: status, keterangan: "" };
-      if(HAS_REAL_SUPABASE && supabase) { await supabase.from("kehadiran").insert([{ peserta_id: pid, ruang_id: state.ustazActiveRoomId, tanggal_kegiatan: tgl, hari_kegiatan: getIndonesianDayName(tgl), status_kehadiran: status, keterangan: "" }]); await loadAllFromSupabase(); } else state.db.kehadiran.unshift(nK);
+    const isIzinOrSakit = ["izin", "sakit"].includes(String(status).trim().toLowerCase());
+    if (isIzinOrSakit) {
+      const existingSetoranIdx = state.db.setoran.findIndex(s => s.peserta_id === pid && s.tanggal_kegiatan === tgl && s.status_feedback !== "Menunggu Evaluasi");
+      if (existingSetoranIdx >= 0) {
+        const oldSetoranId = state.db.setoran[existingSetoranIdx].id;
+        state.db.setoran.splice(existingSetoranIdx, 1);
+        recomputePesertaProgressFromSetoran(pid);
+        if (HAS_REAL_SUPABASE && supabase && oldSetoranId) {
+          try { await supabase.from("setoran").delete().eq("id", oldSetoranId); } catch (e) {}
+        }
+      }
+      savePreviewDB();
+      state.ustazSelectedPesertaId = "";
+      state.ustazDraftPesertaId = "";
+      state.ustazForceReplaceMode = false;
+      state.ustazEvalStep = 1;
+      showToast(`Kehadiran ${status}${pObj ? ` (${pObj.nama_peserta})` : ''} berhasil dikonfirmasi!`);
+      renderApp();
+      return;
     }
+
     savePreviewDB();
     state.ustazEvalStep = 3;
     showToast(`Kehadiran ${status} disimpan. Lanjut input setoran.`);
@@ -3005,6 +3232,7 @@
     }
     savePreviewDB();
     state.ustazSelectedPesertaId = "";
+    state.ustazDraftPesertaId = "";
     state.ustazEvalStep = 1;
     showToast("Pengisian kehadiran dibatalkan.");
     renderApp();
@@ -3053,6 +3281,7 @@
   };
 
   window.promptReplaceSetoran = function() {
+    state.ustazDraftPesertaId = "";
     const existing = state.db.setoran.find(s => s.peserta_id === state.ustazSelectedPesertaId && s.tanggal_kegiatan === state.selectedDate && s.status_feedback !== "Menunggu Evaluasi");
     if (existing) {
       ustazSelectedStatus = existing.status_feedback || "Lulus";
@@ -3065,10 +3294,12 @@
   window.saveUstazSetoranForm = async function() {
     const pid = state.ustazSelectedPesertaId; const roomId = state.ustazActiveRoomId; const tgl = state.selectedDate;
     if(!pid || !roomId) return;
-    const surahNo = Number(document.getElementById("ustazSurahSelect").value); const surahObj = getSurahByNo(surahNo);
-    const awal = Math.max(1, Number(document.getElementById("ustazAyatAwal").value));
-    const akhir = Math.min(surahObj.ayat, Math.max(awal, Number(document.getElementById("ustazAyatAkhir").value)));
-    const cat = document.getElementById("ustazCatatanInput").value.trim();
+    syncUstazDraftFromDom();
+    const surahNo = Number(document.getElementById("ustazSurahSelect")?.value || state.ustazDraftSurahNo);
+    const surahObj = getSurahByNo(surahNo);
+    const awal = Math.max(1, Number(document.getElementById("ustazAyatAwal")?.value || state.ustazDraftAyatAwal));
+    const akhir = Math.min(surahObj.ayat, Math.max(awal, Number(document.getElementById("ustazAyatAkhir")?.value || state.ustazDraftAyatAkhir)));
+    const cat = (document.getElementById("ustazCatatanInput")?.value ?? state.ustazDraftCatatan).trim();
 
     const existingIdx = state.db.setoran.findIndex(s => s.peserta_id === pid && s.tanggal_kegiatan === tgl && s.status_feedback !== "Menunggu Evaluasi");
     const record = {
@@ -3112,6 +3343,7 @@
     }
     state.ustazForceReplaceMode = false;
     state.ustazSelectedPesertaId = "";
+    state.ustazDraftPesertaId = "";
     state.ustazEvalStep = 1;
     savePreviewDB();
     showToast("Laporan berhasil disimpan!");
@@ -3444,416 +3676,44 @@
       try { await supabase.from("materi").delete().eq("judul", "__SYSTEM_LOGO__"); } catch (e) {}
     }
     applyAppLogo();
-    showToast("Logo dikembalikan ke default");
+    showToast("Logo dikembalikan ke default!");
     renderApp();
   };
-
-  function renderAdminUstaz(container) {
-    document.getElementById("pageHeaderTitle").textContent = "Data Pembimbing";
-    document.getElementById("pageHeaderSub").textContent = "Tambah, Ubah & Hapus Akun Ustaz / Ustazah";
-    
-    const listUstaz = state.db.ustaz || [];
-
-    container.innerHTML = `
-      <div class="modern-workspace-card">
-        <span class="step-badge"><i class="ri-user-add-line"></i> Tambah Akun Ustaz / Ustazah Baru</span>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>Pilih Panggilan / Gelar</label>
-            <select id="adminRegGelar" class="form-control">
-              <option value="Ustaz">Ustaz</option>
-              <option value="Ustazah">Ustazah</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Nama Lengkap (Tanpa Gelar)</label>
-            <input type="text" id="adminRegNama" class="form-control" placeholder="Contoh: Ahmad Fauzi" />
-          </div>
-          <div class="form-group">
-            <label>Username Login (Unik)</label>
-            <input type="text" id="adminRegUser" class="form-control" placeholder="Username untuk login..." />
-          </div>
-          <div class="form-group">
-            <label>Password Login</label>
-            <div class="password-field-wrap">
-              <input type="password" id="adminRegPass" class="form-control" placeholder="Password..." />
-              <button type="button" class="pw-eye-btn" onclick="window.togglePasswordVisibility('adminRegPass', this)">
-                <i class="ri-eye-line"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-        <button type="button" class="btn btn-primary" onclick="window.adminAddUstazAccount()">
-          <i class="ri-user-follow-line"></i> Tambah & Aktifkan Akun
-        </button>
-      </div>
-
-      <div class="glass-card">
-        <div class="card-header">
-          <div class="card-title"><i class="ri-user-star-line"></i> Daftar Akun Ustaz & Ustazah Aktif (${listUstaz.length})</div>
-        </div>
-        ${listUstaz.length === 0 ? `
-          <div style="text-align:center;padding:24px 16px;color:var(--text-muted);">
-            <i class="ri-user-unfollow-line" style="font-size:2rem;color:var(--primary-dark);"></i>
-            <p style="margin-top:8px;font-weight:700;">Belum ada akun Ustaz / Ustazah yang terdaftar.</p>
-          </div>
-        ` : listUstaz.map(u => {
-          const jmlRuang = (state.db.ruang_belajar || []).filter(r => r.ustaz_id === u.id).length;
-          return `
-            <div class="list-row">
-              <div class="row-left">
-                <div class="avatar-circle">${(u.nama_lengkap || "U").charAt(0).toUpperCase()}</div>
-                <div class="row-info">
-                  <h4>${u.nama_lengkap}</h4>
-                  <p>Username: <strong>${u.username}</strong> • Password: <strong>${u.password}</strong> • ${jmlRuang} Ruang Belajar</p>
-                </div>
-              </div>
-              <div class="row-right">
-                <button type="button" class="btn btn-outline btn-sm" onclick="window.openEditUstazModal('${u.id}')">
-                  <i class="ri-edit-line"></i> Ubah Data
-                </button>
-                <button type="button" class="btn btn-danger btn-sm" onclick="window.adminDeleteUstaz('${u.id}')">
-                  <i class="ri-delete-bin-line"></i> Hapus & Cabut Akses
-                </button>
-              </div>
-            </div>
-          `;
-        }).join("")}
-      </div>
-    `;
-  }
-
-  window.openEditUstazModal = function(ustazId) {
-    const u = state.db.ustaz.find(x => x.id === ustazId);
-    if (!u) return;
-    openModal(`
-      <div class="card-header"><div class="card-title"><i class="ri-user-settings-line"></i> Ubah Data Akun Ustaz / Ustazah</div></div>
-      <div class="form-group">
-        <label>Nama Lengkap (Dengan Gelar)</label>
-        <input type="text" id="editUstazNama" class="form-control" value="${u.nama_lengkap || ''}" />
-      </div>
-      <div class="form-group">
-        <label>Username Login</label>
-        <input type="text" id="editUstazUser" class="form-control" value="${u.username || ''}" />
-      </div>
-      <div class="form-group">
-        <label>Password Login</label>
-        <div class="password-field-wrap">
-          <input type="password" id="editUstazPass" class="form-control" value="${u.password || ''}" />
-          <button type="button" class="pw-eye-btn" onclick="window.togglePasswordVisibility('editUstazPass', this)">
-            <i class="ri-eye-line"></i>
-          </button>
-        </div>
-      </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
-        <button type="button" class="btn btn-soft" onclick="window.closeModal()">Batal</button>
-        <button type="button" class="btn btn-primary" onclick="window.saveEditedUstaz('${u.id}')"><i class="ri-save-line"></i> Simpan Perubahan</button>
-      </div>
-    `);
-  };
-
-  window.saveEditedUstaz = async function(ustazId) {
-    const u = state.db.ustaz.find(x => x.id === ustazId);
-    if (!u) return;
-    const newNama = (document.getElementById("editUstazNama")?.value || "").trim();
-    const newUser = (document.getElementById("editUstazUser")?.value || "").trim();
-    const newPass = (document.getElementById("editUstazPass")?.value || "").trim();
-
-    if (!newNama || !newUser || !newPass) {
-      return showToast("Nama, Username, dan Password tidak boleh kosong!", true);
-    }
-    if (newUser.includes("@") || newUser.toLowerCase() === "admin") {
-      return showToast("Username Ustaz tidak boleh menggunakan format email (@) atau kata 'admin'!", true);
-    }
-    const isDup = state.db.ustaz.some(other => other.id !== ustazId && (other.username || "").trim().toLowerCase() === newUser.toLowerCase());
-    if (isDup) {
-      return showToast(`Username "${newUser}" sudah dipakai oleh Ustaz lain!`, true);
-    }
-
-    u.nama_lengkap = newNama;
-    u.username = newUser;
-    u.password = newPass;
-
-    if (HAS_REAL_SUPABASE && supabase) {
-      const { error } = await supabase
-        .from("ustaz")
-        .update({ nama_lengkap: newNama, username: newUser, password: newPass })
-        .eq("id", ustazId);
-      if (error) {
-        return showToast("Gagal memperbarui di database: " + error.message, true);
-      }
-      await loadAllFromSupabase();
-    }
-    savePreviewDB();
-    window.closeModal();
-    showToast(`Data akun ${newNama} berhasil diperbarui!`);
-    renderApp();
-  };
-
-  window.adminAddUstazAccount = async function() {
-    const gelar = document.getElementById("adminRegGelar")?.value || "Ustaz";
-    const nama = (document.getElementById("adminRegNama")?.value || "").trim();
-    const userRaw = (document.getElementById("adminRegUser")?.value || "").trim();
-    const pass = (document.getElementById("adminRegPass")?.value || "").trim();
-
-    if (!nama || !userRaw || !pass) {
-      return showToast("Harap isi Nama Lengkap, Username, dan Password!", true);
-    }
-
-    const normalizedUser = userRaw.toLowerCase();
-    const cleanNama = nama.replace(/^(ustaz|ustadz|ustazah|ustadzah)\s+/i, "").trim();
-    const fullName = `${gelar} ${cleanNama}`;
-    const newUstaz = {
-      id: "ust-" + Date.now(),
-      nama_lengkap: fullName,
-      username: userRaw,
-      password: pass,
-      no_hp: ""
-    };
-
-    if (HAS_REAL_SUPABASE && supabase) {
-      try {
-        const { data: existList, error: fetchErr } = await supabase.from("ustaz").select("*");
-        if (!fetchErr && Array.isArray(existList)) {
-          state.db.ustaz = existList;
-          savePreviewDB();
-          if (existList.some(u => (u.username || "").trim().toLowerCase() === normalizedUser)) {
-            return showToast(`Ditolak! Username "${userRaw}" sudah terdaftar di sistem.`, true);
-          }
-        }
-        const { data: ins, error: insErr } = await supabase
-          .from("ustaz")
-          .insert([{ nama_lengkap: fullName, username: userRaw, password: pass, no_hp: "" }])
-          .select()
-          .single();
-
-        if (insErr) {
-          const msg = (insErr.message || "").toLowerCase();
-          if (insErr.code === "23505" || msg.includes("duplicate") || msg.includes("unique")) {
-            return showToast(`Ditolak! Username "${userRaw}" sudah digunakan.`, true);
-          }
-          state.db.ustaz.push(newUstaz);
-          savePreviewDB();
-        } else {
-          if (ins) state.db.ustaz.push(ins);
-          await loadAllFromSupabase();
-          savePreviewDB();
-        }
-      } catch (e) {
-        state.db.ustaz.push(newUstaz);
-        savePreviewDB();
-      }
-    } else {
-      const isDup = (state.db.ustaz || []).some(u => (u.username || "").trim().toLowerCase() === normalizedUser);
-      if (isDup) {
-        return showToast(`Ditolak! Username "${userRaw}" sudah terdaftar.`, true);
-      }
-      state.db.ustaz.push(newUstaz);
-      savePreviewDB();
-    }
-
-    showToast(`Akun ${fullName} berhasil ditambahkan!`);
-    renderApp();
-  };
-
-  window.adminDeleteUstaz = async function(id) {
-    const targetUstaz = state.db.ustaz.find(u => u.id === id);
-    const roomIds = state.db.ruang_belajar.filter(r => r.ustaz_id === id).map(r => r.id);
-
-    state.db.ustaz = state.db.ustaz.filter(u => u.id !== id);
-    state.db.ruang_belajar = state.db.ruang_belajar.filter(r => r.ustaz_id !== id);
-    state.db.peserta = state.db.peserta.filter(p => !roomIds.includes(p.ruang_id));
-    state.db.setoran = state.db.setoran.filter(s => s.ustaz_id !== id && !roomIds.includes(s.ruang_id));
-    state.db.kehadiran = state.db.kehadiran.filter(k => !roomIds.includes(k.ruang_id));
-
-    if (HAS_REAL_SUPABASE && supabase) {
-      await supabase.from("ustaz").delete().eq("id", id);
-      await loadAllFromSupabase();
-    } else {
-      savePreviewDB();
-    }
-
-    showToast(`Akun ${targetUstaz ? targetUstaz.nama_lengkap : 'Ustaz'} telah dihapus & akses dicabut!`);
-    renderApp();
-  };
-
-  function renderAdminRuangPeserta(container) {
-    document.getElementById("pageHeaderTitle").textContent = "Ruang & Peserta";
-    document.getElementById("pageHeaderSub").textContent = "Kelola Ruang, Kode Pribadi & Progres Peserta";
-
-    const rooms = state.db.ruang_belajar || [];
-
-    container.innerHTML = `
-      <div class="glass-card">
-        <div class="card-header">
-          <div class="card-title"><i class="ri-folder-user-line"></i> Daftar Ruang & Progres Peserta (${rooms.length} Ruang)</div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="window.openAddRoomModal()">
-            <i class="ri-add-circle-line"></i> Buat Ruang Baru
-          </button>
-        </div>
-        ${rooms.length === 0 ? `
-          <p style="color:var(--text-muted);font-size:0.86rem;">Belum ada ruang belajar yang terdaftar.</p>
-        ` : rooms.map(r => {
-          const ust = state.db.ustaz.find(u => u.id === r.ustaz_id);
-          const pesertaList = state.db.peserta.filter(p => p.ruang_id === r.id);
-
-          return `
-            <div style="border:1.5px solid #e2e8f0;border-radius:16px;padding:16px;margin-bottom:16px;background:#ffffff;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid #f1f5f9;margin-bottom:12px;">
-                <div>
-                  <h4 style="font-size:0.98rem;font-weight:800;color:var(--text-main);">
-                    ${r.nama_ruang} <span class="badge badge-lulus" style="margin-left:6px;">Kode: ${r.kode_ruang}</span>
-                  </h4>
-                  <p style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
-                    Pembimbing: <strong>${ust ? ust.nama_lengkap : '-'}</strong> • ${pesertaList.length} Peserta ${r.deskripsi ? `• ${r.deskripsi}` : ''}
-                  </p>
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-outline btn-sm" onclick="window.openEditRoomModal('${r.id}')">
-                    <i class="ri-edit-2-line"></i> Edit Ruang
-                  </button>
-                  <button type="button" class="btn btn-primary btn-sm" onclick="window.openAddPesertaModal('${r.id}')">
-                    <i class="ri-user-add-line"></i> Tambah Peserta
-                  </button>
-                  <button type="button" class="btn btn-danger btn-sm" onclick="window.adminDeleteRoom('${r.id}')">
-                    <i class="ri-delete-bin-line"></i> Hapus Ruang
-                  </button>
-                </div>
-              </div>
-
-              ${pesertaList.length === 0 ? `
-                <div style="padding:12px;background:#f8fafc;border-radius:10px;text-align:center;color:var(--text-muted);font-size:0.82rem;">
-                  Belum ada peserta di ruang ini. Klik <strong>Tambah Peserta</strong> untuk mendaftarkan.
-                </div>
-              ` : pesertaList.map(p => {
-                const prog = getActiveSurahProgressInfo(p);
-                const lastSetoran = state.db.setoran.find(s => s.peserta_id === p.id && s.status_feedback !== "Menunggu Evaluasi");
-                return `
-                  <div class="list-row" style="margin-bottom:8px;background:#f8fafc;">
-                    <div class="row-left">
-                      <div class="avatar-circle">${p.nama_peserta.charAt(0).toUpperCase()}</div>
-                      <div class="row-info" style="width:100%;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                          <h4>${p.nama_peserta}</h4>
-                          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                            <span class="badge badge-kode"><i class="ri-key-2-line"></i> Kode Pribadi: <strong>${p.kode_pribadi || '-'}</strong></span>
-                            <span class="badge badge-lulus">Progres: ${prog.lulusCount} / ${prog.totalAyatTarget} Ayat (${prog.persen}%)</span>
-                          </div>
-                        </div>
-                        <p style="margin-top:4px;font-size:0.8rem;color:#0f172a;font-weight:600;">
-                          Surah Aktif: <strong>QS. ${prog.namaSurah}</strong> (${prog.lulusCount} / ${prog.totalAyatTarget} Ayat)
-                          ${lastSetoran ? ` • Status Terakhir: <strong>${lastSetoran.status_feedback}</strong>` : ''}
-                        </p>
-                        <div class="progress-wrap" style="margin-top:6px;">
-                          <div class="progress-fill" style="width:${prog.persen}%;"></div>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="row-right">
-                      <button type="button" class="btn btn-soft btn-sm" onclick="window.openEditKodePribadiModal('${p.id}')">
-                        <i class="ri-key-line"></i> Custom Kode
-                      </button>
-                      <button type="button" class="btn btn-danger btn-sm" onclick="window.adminDeletePeserta('${p.id}')">
-                        <i class="ri-user-unfollow-line"></i> Hapus
-                      </button>
-                    </div>
-                  </div>
-                `;
-              }).join("")}
-            </div>
-          `;
-        }).join("")}
-      </div>
-    `;
-  }
-
-  window.adminDeleteRoom = async function(id) {
-    state.db.ruang_belajar = state.db.ruang_belajar.filter(r=>r.id!==id);
-    state.db.peserta = state.db.peserta.filter(p=>p.ruang_id!==id);
-    if(HAS_REAL_SUPABASE && supabase) await supabase.from("ruang_belajar").delete().eq("id",id);
-    savePreviewDB();
-    showToast("Ruang berhasil dihapus");
-    renderApp();
-  };
-
-  window.adminDeletePeserta = async function(pesertaId) {
-    const p = state.db.peserta.find(x => x.id === pesertaId);
-    state.db.peserta = state.db.peserta.filter(x => x.id !== pesertaId);
-    state.db.setoran = state.db.setoran.filter(s => s.peserta_id !== pesertaId);
-    state.db.kehadiran = state.db.kehadiran.filter(k => k.peserta_id !== pesertaId);
-    if (HAS_REAL_SUPABASE && supabase) {
-      await supabase.from("peserta").delete().eq("id", pesertaId);
-    }
-    savePreviewDB();
-    showToast(`Peserta ${p ? p.nama_peserta : ''} berhasil dihapus`);
-    renderApp();
-  };
-
-  let pendingAdminPdfData = "";
-  let pendingAdminPdfName = "";
 
   function renderAdminMateri(container) {
     document.getElementById("pageHeaderTitle").textContent = "Kelola Materi PDF";
-    document.getElementById("pageHeaderSub").textContent = "Tambah & Hapus Modul PDF untuk Beranda";
+    document.getElementById("pageHeaderSub").textContent = "Upload Materi untuk Halaman Pengunjung";
 
     const listMateri = (state.db.materi || []).filter(m => m.judul !== "__SYSTEM_LOGO__" && !String(m.judul || "").startsWith("__ROOM_NOTE__:"));
 
     container.innerHTML = `
-      <div class="modern-workspace-card">
-        <span class="step-badge"><i class="ri-upload-cloud-2-line"></i> Tambah Materi PDF Baru</span>
+      <div class="glass-card">
+        <div class="card-header"><div class="card-title"><i class="ri-upload-cloud-2-line"></i> Tambah / Upload Materi PDF</div></div>
         <div class="form-grid">
-          <div class="form-group">
-            <label>Judul Materi</label>
-            <input type="text" id="materiJudulInput" class="form-control" placeholder="Contoh: Modul Tajwid & Makhraj Juz 30" />
-          </div>
-          <div class="form-group">
-            <label>Keterangan Singkat</label>
-            <input type="text" id="materiDescInput" class="form-control" placeholder="Penjelasan isi file PDF..." />
-          </div>
+          <div class="form-group"><label>Judul Materi</label><input type="text" id="adminMateriJudul" class="form-control" placeholder="Contoh: Modul Tajwid Juz 30" /></div>
+          <div class="form-group"><label>Deskripsi Singkat</label><input type="text" id="adminMateriDesc" class="form-control" placeholder="Keterangan isi dokumen..." /></div>
         </div>
-        <div class="form-grid" style="align-items:end;">
-          <div class="form-group">
-            <label>Pilih File PDF dari Perangkat</label>
-            <input type="file" accept="application/pdf,.pdf" class="form-control" onchange="window.handleAdminPdfFileSelect(event)" />
-          </div>
-          <div class="form-group">
-            <label>Atau Masukkan Link URL PDF Langsung (Opsional)</label>
-            <input type="url" id="materiUrlInput" class="form-control" placeholder="https://.../modul.pdf" />
-          </div>
+        <div class="form-grid">
+          <div class="form-group"><label>Pilih File PDF dari Perangkat</label><input type="file" id="adminMateriFile" accept=".pdf,application/pdf" class="form-control" /></div>
+          <div class="form-group"><label>Atau Masukkan Link Eksternal PDF (Google Drive/URL)</label><input type="text" id="adminMateriUrl" class="form-control" placeholder="https://..." /></div>
         </div>
-        <div id="pdfUploadStatusText" style="font-size:0.8rem;color:var(--primary-dark);font-weight:700;margin-bottom:10px;">
-          ${pendingAdminPdfName ? `✓ File terpilih: ${pendingAdminPdfName}` : ''}
-        </div>
-        <button type="button" class="btn btn-primary" onclick="window.saveAdminMateriPdf()">
-          <i class="ri-add-circle-line"></i> Simpan & Terbitkan Materi PDF
-        </button>
+        <button class="btn btn-primary" onclick="window.saveAdminMateri()"><i class="ri-save-line"></i> Simpan & Publikasikan Materi</button>
       </div>
 
       <div class="glass-card">
-        <div class="card-header">
-          <div class="card-title"><i class="ri-file-pdf-2-line"></i> Daftar Materi PDF Aktif (${listMateri.length})</div>
-        </div>
-        ${listMateri.length === 0 ? `
-          <p style="color:var(--text-muted);font-size:0.86rem;">Belum ada materi PDF yang ditambahkan.</p>
-        ` : listMateri.map(m => `
+        <div class="card-header"><div class="card-title"><i class="ri-file-pdf-2-line"></i> Daftar Materi Terpublikasi (${listMateri.length})</div></div>
+        ${listMateri.length === 0 ? `<p style="color:var(--text-muted);font-size:0.86rem;">Belum ada materi PDF yang ditambahkan.</p>` : listMateri.map(m => `
           <div class="list-row">
             <div class="row-left">
-              <div class="avatar-circle" style="background:#fee2e2;color:#b91c1c;border-color:#fecaca;">
-                <i class="ri-file-pdf-2-fill"></i>
-              </div>
+              <div class="avatar-circle" style="background:#fee2e2;color:#b91c1c;border-color:#fecaca;"><i class="ri-file-pdf-2-fill"></i></div>
               <div class="row-info">
                 <h4>${m.judul}</h4>
-                <p>${m.deskripsi || '-'}</p>
-                <span style="font-size:0.72rem;color:var(--text-muted);">${m.nama_file || m.file_name || 'Materi.pdf'} • ${m.tanggal || ''}</span>
+                <p>${m.deskripsi || '-'} • <strong>${m.nama_file || m.file_name || 'Materi.pdf'}</strong></p>
               </div>
             </div>
             <div class="row-right">
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.downloadMateriPdf('${m.id}')">
-                <i class="ri-download-2-line"></i> Unduh PDF
-              </button>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.adminDeleteMateri('${m.id}')">
-                <i class="ri-delete-bin-line"></i> Hapus
-              </button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.downloadMateriPdf('${m.id}')"><i class="ri-download-2-line"></i> Unduh</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.deleteAdminMateri('${m.id}')"><i class="ri-delete-bin-line"></i> Hapus</button>
             </div>
           </div>
         `).join("")}
@@ -3861,280 +3721,281 @@
     `;
   }
 
-  window.handleAdminPdfFileSelect = function(ev) {
-    const file = ev.target.files?.[0];
-    if (!file) return;
-    if (file.size > 8 * 1024 * 1024) {
-      showToast("Ukuran PDF terlalu besar (Maksimal 8 MB)", true);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      pendingAdminPdfData = reader.result;
-      pendingAdminPdfName = file.name;
-      const st = document.getElementById("pdfUploadStatusText");
-      if (st) st.textContent = `✓ File PDF siap disimpan: ${file.name}`;
-    };
-    reader.readAsDataURL(file);
-  };
-
-  window.saveAdminMateriPdf = async function() {
-    const judul = (document.getElementById("materiJudulInput")?.value || "").trim();
-    const deskripsi = (document.getElementById("materiDescInput")?.value || "").trim();
-    const urlManualRaw = (document.getElementById("materiUrlInput")?.value || "").trim();
-    const urlManual = urlManualRaw ? normalizeExternalFileUrl(urlManualRaw) : "";
+  window.saveAdminMateri = async function() {
+    const judul = document.getElementById("adminMateriJudul")?.value.trim();
+    const deskripsi = document.getElementById("adminMateriDesc")?.value.trim();
+    const fileInput = document.getElementById("adminMateriFile");
+    const urlInput = document.getElementById("adminMateriUrl")?.value.trim();
+    const file = fileInput?.files?.[0];
 
     if (!judul) return showToast("Judul materi wajib diisi!", true);
-    const finalData = pendingAdminPdfData || urlManual;
-    if (!finalData) return showToast("Silakan pilih file PDF atau masukkan link URL PDF!", true);
+    if (!file && !urlInput) return showToast("Pilih file PDF atau masukkan link URL PDF!", true);
 
-    const finalFileName = pendingAdminPdfName || (judul.replace(/[^a-z0-9]/gi, "_") + ".pdf");
     const today = new Date().toISOString().split("T")[0];
-    const newMateri = {
-      id: "mtr-" + Date.now(),
-      judul,
-      deskripsi,
-      nama_file: finalFileName,
-      file_data: finalData,
-      tanggal: today
+
+    const finalizeSave = async (fileData, fileName) => {
+      const payload = { judul, deskripsi, nama_file: fileName, file_data: fileData, tanggal: today };
+      if (HAS_REAL_SUPABASE && supabase) {
+        const { error } = await supabase.from("materi").insert([payload]);
+        if (error) {
+          state.db.materi.unshift({ id: "mtr-" + Date.now(), ...payload });
+        } else {
+          await loadAllFromSupabase();
+        }
+      } else {
+        state.db.materi.unshift({ id: "mtr-" + Date.now(), ...payload });
+      }
+      savePreviewDB();
+      showToast("Materi PDF berhasil dipublikasikan!");
+      renderApp();
     };
 
-    if (HAS_REAL_SUPABASE && supabase) {
-      await supabase.from("materi").insert([{
-        judul: newMateri.judul,
-        deskripsi: newMateri.deskripsi,
-        nama_file: newMateri.nama_file,
-        file_data: newMateri.file_data,
-        tanggal: newMateri.tanggal
-      }]);
-      await loadAllFromSupabase();
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => finalizeSave(reader.result, file.name);
+      reader.readAsDataURL(file);
     } else {
-      if (!Array.isArray(state.db.materi)) state.db.materi = [];
-      state.db.materi.unshift(newMateri);
-      savePreviewDB();
+      await finalizeSave(urlInput, `${judul.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`);
     }
-
-    pendingAdminPdfData = "";
-    pendingAdminPdfName = "";
-    showToast("Materi PDF berhasil ditambahkan!");
-    renderApp();
   };
 
-  window.adminDeleteMateri = async function(id) {
-    state.db.materi = (state.db.materi || []).filter(m => m.id !== id);
+  window.deleteAdminMateri = async function(id) {
+    state.db.materi = state.db.materi.filter(m => m.id !== id);
     if (HAS_REAL_SUPABASE && supabase) {
       await supabase.from("materi").delete().eq("id", id);
     }
     savePreviewDB();
-    showToast("Materi PDF dihapus");
+    showToast("Materi PDF dihapus!");
     renderApp();
   };
 
-  function renderAdminLogData(container) {
-    document.getElementById("pageHeaderTitle").textContent = "Log Data Setoran";
-    document.getElementById("pageHeaderSub").textContent = "Kelola seluruh histori setoran & rekaman suara";
+  function renderAdminUstaz(container) {
+    document.getElementById("pageHeaderTitle").textContent = "Data Pembimbing";
+    document.getElementById("pageHeaderSub").textContent = "Kelola Akun Ustaz & Ustazah";
+
     container.innerHTML = `
       <div class="glass-card">
-        <div class="card-header"><div class="card-title"><i class="ri-file-list-3-line"></i> Histori Setoran & Rekaman (${state.db.setoran.length})</div></div>
-        ${state.db.setoran.length === 0 ? `<p style="color:var(--text-muted);font-size:0.86rem;">Belum ada log setoran.</p>` : state.db.setoran.map(s => {
-          const p = state.db.peserta.find(x => x.id === s.peserta_id);
-          const rm = state.db.ruang_belajar.find(x => x.id === s.ruang_id);
-          return `
-            <div class="list-row">
-              <div class="row-left">
-                <div class="avatar-circle"><i class="${s.audio_data ? 'ri-mic-line' : 'ri-file-line'}"></i></div>
-                <div class="row-info">
-                  <h4>${p ? p.nama_peserta : 'Peserta'} — QS. ${s.nama_surah} Ayat ${s.ayat_awal}–${s.ayat_akhir} (${s.status_feedback})</h4>
-                  <p>${s.tanggal_kegiatan} • Ruang: ${rm ? rm.nama_ruang : '-'}</p>
-                </div>
-              </div>
-              <div class="row-right">
-                ${s.audio_data ? `<button class="btn btn-outline btn-sm" onclick="window.openEvaluateAudioModal('${s.id}')">Ulas</button>` : ''}
-                <button class="btn btn-danger btn-sm" onclick="window.adminDeleteSetoran('${s.id}')">Hapus</button>
-              </div>
+        <div class="card-header"><div class="card-title"><i class="ri-user-add-line"></i> Tambah Pembimbing Baru</div></div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Sapaan</label>
+            <select id="admUGelar" class="form-control">
+              <option value="Ustaz">Ustaz</option>
+              <option value="Ustazah">Ustazah</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Nama Lengkap</label><input type="text" id="admUNama" class="form-control" placeholder="Masukkan nama lengkap..." /></div>
+          <div class="form-group"><label>Username</label><input type="text" id="admUUser" class="form-control" placeholder="Username unik..." /></div>
+          <div class="form-group">
+            <label>Password</label>
+            <div class="password-field-wrap">
+              <input type="password" id="admUPass" class="form-control" placeholder="Password..." />
+              <button type="button" class="pw-eye-btn" onclick="window.togglePasswordVisibility('admUPass', this)" title="Lihat/Sembunyikan Password">
+                <i class="ri-eye-line"></i>
+              </button>
             </div>
-          `;
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="window.addAdminUstaz()"><i class="ri-save-line"></i> Simpan Pembimbing</button>
+      </div>
+      <div class="glass-card">
+        <div class="card-header"><div class="card-title">Daftar Pembimbing Terdaftar (${state.db.ustaz.length})</div></div>
+        ${state.db.ustaz.map(u => `
+          <div class="list-row">
+            <div class="row-left"><div class="avatar-circle">${u.nama_lengkap.charAt(0).toUpperCase()}</div><div class="row-info"><h4>${u.nama_lengkap}</h4><p>Username: <strong>${u.username}</strong> • Pass: ${u.password}</p></div></div>
+            <button class="btn btn-danger btn-sm" onclick="window.deleteUstaz('${u.id}')"><i class="ri-delete-bin-line"></i> Hapus</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+  window.addAdminUstaz = async function() {
+    const gelar = document.getElementById("admUGelar")?.value || "Ustaz";
+    const nama = document.getElementById("admUNama").value.trim(); const user = document.getElementById("admUUser").value.trim(); const pass = document.getElementById("admUPass").value.trim();
+    if(!nama || !user || !pass) return showToast("Lengkapi data!", true);
+    if(user.includes("@") || user.toLowerCase() === "admin") return showToast("Username Pembimbing tidak boleh menggunakan @ atau 'admin'!", true);
+    if(state.db.ustaz.some(u => (u.username || "").trim().toLowerCase() === user.toLowerCase())) return showToast(`Username "${user}" sudah terdaftar!`, true);
+    const cleanNama = nama.replace(/^(ustaz|ustadz|ustazah|ustadzah)\s+/i, "").trim();
+    const fullName = `${gelar} ${cleanNama}`;
+    const payload = { nama_lengkap: fullName, username: user, password: pass, no_hp: "" };
+    if(HAS_REAL_SUPABASE && supabase) {
+      const { error } = await supabase.from("ustaz").insert([payload]);
+      if (error) return showToast("Gagal menambahkan pembimbing: " + error.message, true);
+      await loadAllFromSupabase();
+    } else state.db.ustaz.push({ id: "ust-" + Date.now(), ...payload });
+    savePreviewDB(); showToast(`${fullName} ditambahkan!`); renderApp();
+  };
+  window.deleteUstaz = async function(id) {
+    if (HAS_REAL_SUPABASE && supabase) {
+      try {
+        const roomsOfUstaz = state.db.ruang_belajar.filter(r => r.ustaz_id === id).map(r => r.id);
+        await supabase.from("setoran").delete().eq("ustaz_id", id);
+        if (roomsOfUstaz.length > 0) {
+          await supabase.from("setoran").delete().in("ruang_id", roomsOfUstaz);
+          await supabase.from("kehadiran").delete().in("ruang_id", roomsOfUstaz);
+          await supabase.from("peserta").delete().in("ruang_id", roomsOfUstaz);
+          await supabase.from("ruang_belajar").delete().eq("ustaz_id", id);
+        }
+        const { error } = await supabase.from("ustaz").delete().eq("id", id);
+        if (error) {
+          return showToast("Gagal menghapus dari database Supabase: " + error.message, true);
+        }
+        await loadAllFromSupabase();
+      } catch (err) {
+        return showToast("Terjadi kesalahan saat menghapus akun pembimbing.", true);
+      }
+    }
+
+    const deletedRoomIds = state.db.ruang_belajar.filter(r => r.ustaz_id === id).map(r => r.id);
+    state.db.ustaz = state.db.ustaz.filter(u => u.id !== id);
+    state.db.ruang_belajar = state.db.ruang_belajar.filter(r => r.ustaz_id !== id);
+    state.db.peserta = state.db.peserta.filter(p => !deletedRoomIds.includes(p.ruang_id));
+    state.db.setoran = state.db.setoran.filter(s => s.ustaz_id !== id && !deletedRoomIds.includes(s.ruang_id));
+    state.db.kehadiran = state.db.kehadiran.filter(k => !deletedRoomIds.includes(k.ruang_id));
+    savePreviewDB();
+    showToast("Akun pembimbing berhasil dihapus!");
+    renderApp();
+  };
+
+  function renderAdminRuang(container) {
+    document.getElementById("pageHeaderTitle").textContent = "Ruang & Peserta";
+    document.getElementById("pageHeaderSub").textContent = "Kelola seluruh ruang, peserta, dan kode pribadi";
+    container.innerHTML = `
+      <div class="glass-card">
+        <div class="card-header"><div class="card-title"><i class="ri-home-4-line"></i> Ruang Belajar (${state.db.ruang_belajar.length})</div><button class="btn btn-primary btn-sm" onclick="window.openAddRoomModal()"><i class="ri-add-line"></i> Ruang Baru</button></div>
+        ${state.db.ruang_belajar.map(r => {
+          const u = state.db.ustaz.find(x => x.id === r.ustaz_id);
+          return `<div class="list-row"><div class="row-left"><div class="avatar-circle"><i class="ri-home-3-line"></i></div><div class="row-info"><h4>${r.nama_ruang}</h4><p>Kode: <strong>${r.kode_ruang}</strong> • Pembimbing: ${u?.nama_lengkap || '-'}</p></div></div><div class="row-right"><button class="btn btn-soft btn-sm" onclick="window.openEditRoomModal('${r.id}')"><i class="ri-edit-2-line"></i> Edit</button><button class="btn btn-outline btn-sm" onclick="window.openAddPesertaModal('${r.id}')">+ Peserta</button><button class="btn btn-danger btn-sm" onclick="window.deleteRoom('${r.id}')">Hapus</button></div></div>`;
+        }).join("")}
+      </div>
+      <div class="glass-card">
+        <div class="card-header"><div class="card-title"><i class="ri-group-line"></i> Daftar Peserta & Kode Pribadi (${state.db.peserta.length})</div></div>
+        ${state.db.peserta.map(p => {
+          const r = state.db.ruang_belajar.find(x => x.id === p.ruang_id);
+          const prog = getActiveSurahProgressInfo(p);
+          return `<div class="list-row"><div class="row-left"><div class="avatar-circle">${p.nama_peserta.charAt(0).toUpperCase()}</div><div class="row-info"><h4>${p.nama_peserta} <span class="badge badge-kode" style="margin-left:6px;"><i class="ri-key-fill"></i> ${p.kode_pribadi || '-'}</span></h4><p>Ruang: ${r?.nama_ruang || '-'} • Capaian: <strong>QS. ${prog.namaSurah} (${prog.lulusCount}/${prog.totalAyatTarget} Ayat • ${prog.persen}%)</strong></p></div></div><div class="row-right"><button class="btn btn-outline btn-sm" onclick="window.openEditKodePribadiModal('${p.id}')">Ubah Kode</button><button class="btn btn-danger btn-sm" onclick="window.deletePeserta('${p.id}')">Hapus</button></div></div>`;
         }).join("")}
       </div>
     `;
   }
-  window.adminDeleteSetoran = async function(id) { const tgt = state.db.setoran.find(s=>s.id===id); state.db.setoran = state.db.setoran.filter(s=>s.id!==id); if(tgt) recomputePesertaProgressFromSetoran(tgt.peserta_id); if(HAS_REAL_SUPABASE && supabase) await supabase.from("setoran").delete().eq("id",id); savePreviewDB(); renderApp(); };
+  window.deleteRoom = async function(id) { state.db.ruang_belajar = state.db.ruang_belajar.filter(r => r.id !== id); if(HAS_REAL_SUPABASE && supabase) await supabase.from("ruang_belajar").delete().eq("id", id); savePreviewDB(); showToast("Ruang dihapus!"); renderApp(); };
+  window.deletePeserta = async function(id) { state.db.peserta = state.db.peserta.filter(p => p.id !== id); if(HAS_REAL_SUPABASE && supabase) await supabase.from("peserta").delete().eq("id", id); savePreviewDB(); showToast("Peserta dihapus!"); renderApp(); };
 
-  function toArabicNumber(num) {
-    const map = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
-    return String(num).split("").map(c => map[Number(c)] ?? c).join("");
-  }
-
-  function stripLeadingBasmalah(arabText, surahNo, nomorAyat) {
-    if (!arabText || Number(nomorAyat) !== 1 || Number(surahNo) === 1 || Number(surahNo) === 9) {
-      return (arabText || "").trim();
-    }
-    let text = arabText.trim();
-    if (text.includes("\n")) {
-      const parts = text.split("\n").map(s => s.trim()).filter(Boolean);
-      if (parts.length > 1) return parts.slice(1).join(" ").trim();
-    }
-    const basmalahPatterns = [
-      /^بِسْمِ\s+ٱللَّهِ\s+ٱلرَّحْمَٰنِ\s+ٱلرَّحِيمِ\s*/u,
-      /^بِسْمِ\s+اللَّهِ\s+الرَّحْمَٰنِ\s+الرَّحِيمِ\s*/u,
-      /^بِسْمِ\s+اللّٰهِ\s+الرَّحْمٰنِ\s+الرَّحِيْمِ\s*/u,
-      /^بِسْمِ\s+ٱللّٰهِ\s+ٱلرَّحْمٰنِ\s+ٱلرَّحِيْمِ\s*/u
-    ];
-    for (const pat of basmalahPatterns) {
-      if (pat.test(text)) {
-        const cleaned = text.replace(pat, "").trim();
-        if (cleaned.length > 0) return cleaned;
-      }
-    }
-    const words = text.split(/\s+/);
-    if (words.length > 4) {
-      const firstWordNorm = words[0].replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/gu, "");
-      const fourthWordNorm = words[3].replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/gu, "");
-      if (firstWordNorm.includes("بسم") && (fourthWordNorm.includes("الرحيم") || fourthWordNorm.includes("ٱلرحيم"))) {
-        return words.slice(4).join(" ").trim();
-      }
-    }
-    return text;
-  }
-
-  function formatArabicWithWaqaf(arabicText, nomorAyat) {
-    if (!arabicText) return "";
-    const waqafMap = {
-      "\u06D6": { title: "Waqaf Shala (صلى): Lebih utama disambung (washal), boleh berhenti", cls: "" },
-      "\u06D7": { title: "Waqaf Qala (قلى): Lebih utama berhenti (waqaf)", cls: "waqaf-stop" },
-      "\u06D8": { title: "Waqaf Lazim (مـ): Harus berhenti", cls: "waqaf-stop" },
-      "\u06D9": { title: "Waqaf Laa (لا): Jangan berhenti kecuali di akhir ayat", cls: "waqaf-no" },
-      "\u06DA": { title: "Waqaf Jaiz (ج): Boleh berhenti atau disambung", cls: "" },
-      "\u06DB": { title: "Waqaf Mu'anaqah (ۛ): Berhenti pada salah satu tanda titik tiga saja", cls: "waqaf-stop" },
-      "\u06DC": { title: "Tanda السين (Saktah / Waqaf)", cls: "" },
-      "\u06E9": { title: "Tempat Sajdah", cls: "waqaf-stop" }
-    };
-
-    const cleaned = arabicText.replace(/\r?\n/g, " ").trim();
-    // Hanya bungkus tanda waqaf apabila didahului oleh spasi sehingga di layar mobile tidak memutus ligatur/harakat kata sebelumnya
-    const regex = /(\s+[\u06D6-\u06DC\u06E9])/gu;
-    const formatted = cleaned.replace(regex, (match) => {
-      const ch = match.trim();
-      const info = waqafMap[ch];
-      if (!info) return match;
-      return ` <span class="waqaf-mark ${info.cls}" title="${info.title}">\u200D${ch}</span>`;
-    });
-
-    return `${formatted} <span class="ayah-end-badge" title="Akhir Ayat ${nomorAyat}">﴿${toArabicNumber(nomorAyat)}﴾</span>`;
-  }
-
-  function highlightTranslationText(text, query) {
-    if (!query || !text) return text;
-    const q = query.trim();
-    if (!q || /^\d+(-\d+)?$/.test(q)) return text;
-    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return text.replace(new RegExp(`(${escaped})`, "gi"), `<mark class="search-highlight">$1</mark>`);
-  }
-
-  function buildSurahPillBarHTML() {
-    const currentSurahNo = Number(state.selectedSurahMushaf) || 78;
-    const surahQuery = (state.mushafSurahSearch || "").trim().toLowerCase();
-    const filteredSurahs = JUZ30_SURAHS.filter(s =>
-      !surahQuery ||
-      s.nama.toLowerCase().includes(surahQuery) ||
-      s.arti.toLowerCase().includes(surahQuery) ||
-      String(s.no).includes(surahQuery)
-    );
-    if (filteredSurahs.length === 0) {
-      return `<span style="font-size:0.8rem;color:var(--text-muted);padding:6px 4px;">Surah "${state.mushafSurahSearch}" tidak ditemukan di Juz 30.</span>`;
-    }
-    return filteredSurahs.map(s => `
-      <button type="button" class="surah-pill ${Number(s.no) === currentSurahNo ? "active" : ""}" onclick="window.selectMushafSurah(${s.no})">
-        ${s.no}. ${s.nama}
-      </button>
-    `).join("");
-  }
-
-  async function renderMushafJuz30(container) {
-    document.getElementById("pageHeaderTitle").textContent = "Mushaf Al-Qur'an Juz 30";
-    document.getElementById("pageHeaderSub").textContent = "Teks Standar Indonesia, Tanda Waqaf & Terjemahan Kemenag RI";
-
-    const currentSurahNo = Number(state.selectedSurahMushaf) || 78;
-    const surahMeta = getSurahByNo(currentSurahNo);
-
+  function renderAdminLog(container) {
+    document.getElementById("pageHeaderTitle").textContent = "Log Setoran";
+    document.getElementById("pageHeaderSub").textContent = "Riwayat seluruh aktivitas";
     container.innerHTML = `
-      <div class="modern-workspace-card">
-        <div class="card-header" style="margin-bottom:10px;">
-          <div class="card-title"><i class="ri-book-open-line"></i> Navigasi & Pencarian Surah / Ayat</div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.toggleWaqafGuide()">
-            <i class="ri-information-line"></i> ${state.mushafShowWaqafGuide ? "Tutup Panduan Waqaf" : "Panduan Tanda Waqaf"}
-          </button>
-        </div>
-
-        ${state.mushafShowWaqafGuide ? `
-          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:14px;margin-bottom:14px;">
-            <h4 style="font-size:0.86rem;font-weight:800;color:var(--primary-dark);">Pedoman Tanda Berhenti (Waqaf) Mushaf Al-Qur'an</h4>
-            <div class="waqaf-legend-grid">
-              <div class="waqaf-legend-item"><div class="waqaf-symbol-box" style="color:#b45309;">مـ</div><div><strong style="font-size:0.78rem;">Waqaf Lazim (مـ)</strong><p style="font-size:0.72rem;color:var(--text-muted);">Wajib berhenti</p></div></div>
-              <div class="waqaf-legend-item"><div class="waqaf-symbol-box" style="color:#b45309;">قلى</div><div><strong style="font-size:0.78rem;">Waqaf Aula (قلى)</strong><p style="font-size:0.72rem;color:var(--text-muted);">Lebih utama berhenti</p></div></div>
-              <div class="waqaf-legend-item"><div class="waqaf-symbol-box">ج</div><div><strong style="font-size:0.78rem;">Waqaf Jaiz (ج)</strong><p style="font-size:0.72rem;color:var(--text-muted);">Boleh berhenti / lanjut</p></div></div>
-              <div class="waqaf-legend-item"><div class="waqaf-symbol-box">صلى</div><div><strong style="font-size:0.78rem;">Washal Aula (صلى)</strong><p style="font-size:0.72rem;color:var(--text-muted);">Lebih utama lanjut</p></div></div>
-              <div class="waqaf-legend-item"><div class="waqaf-symbol-box" style="color:#dc2626;">لا</div><div><strong style="font-size:0.78rem;">Waqaf Laa (لا)</strong><p style="font-size:0.72rem;color:var(--text-muted);">Jangan berhenti (kecuali akhir ayat)</p></div></div>
-              <div class="waqaf-legend-item"><div class="waqaf-symbol-box" style="color:#b45309;">ۛ ۛ</div><div><strong style="font-size:0.78rem;">Mu'anaqah (∴ ∴)</strong><p style="font-size:0.72rem;color:var(--text-muted);">Berhenti di salah satu titik tiga</p></div></div>
-            </div>
-          </div>
-        ` : ""}
-
-        <div class="mushaf-search-grid">
-          <div class="form-group" style="margin-bottom:0;">
-            <label><i class="ri-book-2-line"></i> 1. Pilih Surah Juz 30</label>
-            <select id="mushafSurahDropdown" class="form-control" onchange="window.selectMushafSurah(this.value)">
-              ${JUZ30_SURAHS.map(s => `<option value="${s.no}" ${Number(s.no) === currentSurahNo ? "selected" : ""}>${s.no}. QS. ${s.nama} (${s.arti}) — ${s.ayat} Ayat</option>`).join("")}
-            </select>
-          </div>
-          <div class="form-group" style="margin-bottom:0;">
-            <label><i class="ri-search-line"></i> 2. Cari Nama / Nomor Surah</label>
-            <input type="text" id="mushafSurahSearchInput" class="form-control" placeholder="Ketik surah (misal: Naba, Ikhlas)..." value="${state.mushafSurahSearch || ""}" oninput="window.handleMushafSurahSearch(this.value)" />
-          </div>
-          <div class="form-group" style="margin-bottom:0;">
-            <label><i class="ri-file-search-line"></i> 3. Cari Ayat / Terjemahan</label>
-            <input type="text" id="mushafAyatSearchInput" class="form-control" placeholder="Contoh: 5, 1-10, atau kata..." value="${state.mushafAyatSearch || ""}" oninput="window.handleMushafAyatSearch(this.value)" />
-          </div>
-        </div>
-
-        <div class="surah-pill-bar" id="mushafSurahPillBar">
-          ${buildSurahPillBarHTML()}
-        </div>
-      </div>
-
-      <div class="basmalah-card" id="mushafBasmalahHeader">
-        <div style="font-size:0.78rem;font-weight:800;color:var(--primary-dark);margin-bottom:4px;">
-          QS. ${surahMeta.nama.toUpperCase()} (${surahMeta.arti}) • SURAH KE-${surahMeta.no} • ${surahMeta.ayat} AYAT
-        </div>
-        <div class="basmalah-arabic">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ</div>
-        <div class="ayah-latin-text" style="margin-top:4px;margin-bottom:2px;">Bismillaahir-rahmaanir-rahiim</div>
-        <div class="basmalah-latin">Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.</div>
-      </div>
-
-      <div class="glass-card" id="mushafAyahContainer">
-        <div style="text-align:center;padding:28px;color:var(--text-muted);">
-          <i class="ri-loader-4-line" style="font-size:1.8rem;color:var(--primary-dark);"></i>
-          <p style="margin-top:8px;font-weight:700;">Memuat teks Mushaf, bacaan Latin & terjemahan QS. ${surahMeta.nama}...</p>
-        </div>
+      <div class="glass-card">
+        <div class="card-header"><div class="card-title"><i class="ri-history-line"></i> Semua Riwayat (${state.db.setoran.length})</div></div>
+        ${state.db.setoran.map(s => {
+          const p = state.db.peserta.find(x => x.id === s.peserta_id);
+          return `<div class="list-row"><div class="row-left"><div class="avatar-circle"><i class="ri-book-mark-line"></i></div><div class="row-info"><h4>${p?.nama_peserta || 'Peserta'} • QS. ${s.nama_surah} (${s.ayat_awal}–${s.ayat_akhir})</h4><p>${s.tanggal_kegiatan} • ${s.status_feedback} • "${s.catatan_manual || '-'}"</p></div></div><button class="btn btn-danger btn-sm" onclick="window.deleteSetoranLog('${s.id}')">Hapus</button></div>`;
+        }).join("")}
       </div>
     `;
+  }
+  window.deleteSetoranLog = async function(id) {
+    const target = state.db.setoran.find(s => s.id === id);
+    state.db.setoran = state.db.setoran.filter(s => s.id !== id);
+    if (target?.peserta_id) recomputePesertaProgressFromSetoran(target.peserta_id);
+    if(HAS_REAL_SUPABASE && supabase) await supabase.from("setoran").delete().eq("id", id);
+    savePreviewDB();
+    showToast("Log dihapus!");
+    renderApp();
+  };
 
-    await loadAndRenderMushafAyahs(currentSurahNo);
+  // ============================================================================
+  // 5. MUSHAF AL-QUR'AN JUZ 30 (STANDAR INDONESIA + LATIN + TERJEMAHAN)
+  // ============================================================================
+  function getSurahLocalFallback(surahNo) {
+    const sInfo = getSurahByNo(surahNo);
+    const localVerses = {
+      112: [
+        { number: 1, arab: "قُلْ هُوَ اللّٰهُ اَحَدٌۚ", latin: "Qul huwallāhu aḥad(un).", text: "Katakanlah (Nabi Muhammad), “Dialah Allah, Yang Maha Esa." },
+        { number: 2, arab: "اَللّٰهُ الصَّمَدُۚ", latin: "Allāhuṣ-ṣamad(u).", text: "Allah tempat meminta segala sesuatu." },
+        { number: 3, arab: "لَمْ يَلِدْ وَلَمْ يُوْلَدْۙ", latin: "Lam yalid wa lam yūlad.", text: "Dia tidak beranak dan tidak pula diperanakkan," },
+        { number: 4, arab: "وَلَمْ يَكُنْ لَّهٗ كُفُوًا اَحَدٌ ࣖ", latin: "Wa lam yakul lahū kufuwan aḥad(un).", text: "serta tidak ada sesuatu pun yang setara dengan-Nya.”" }
+      ],
+      113: [
+        { number: 1, arab: "قُلْ اَعُوْذُ بِرَبِّ الْفَلَقِۙ", latin: "Qul a‘ūżu birabbil-falaq(i).", text: "Katakanlah (Nabi Muhammad), “Aku berlindung kepada Tuhan yang (menjaga) fajar (subuh)" },
+        { number: 2, arab: "مِنْ شَرِّ مَا خَلَقَۙ", latin: "Min syarri mā khalaq(a).", text: "dari kejahatan (makhluk yang) Dia ciptakan," },
+        { number: 3, arab: "وَمِنْ شَرِّ غَاسِقٍ اِذَا وَقَبَۙ", latin: "Wa min syarri gāsiqin iżā waqab(a).", text: "dari kejahatan malam apabila telah gelap gulita," },
+        { number: 4, arab: "وَمِنْ شَرِّ النَّفّٰثٰتِ فِى الْعُقَدِۙ", latin: "Wa min syarrin-naffāṡāti fil-‘uqad(i).", text: "dari kejahatan perempuan-perempuan (penyihir) yang meniup pada buhul-buhul (talinya)," },
+        { number: 5, arab: "وَمِنْ شَرِّ حَاسِدٍ اِذَا حَسَدَ ࣖ", latin: "Wa min syarri ḥāsidin iżā ḥasad(a).", text: "dan dari kejahatan orang yang dengki apabila dia dengki.”" }
+      ],
+      114: [
+        { number: 1, arab: "قُلْ اَعُوْذُ بِرَبِّ النَّاسِۙ", latin: "Qul a‘ūżu birabbin-nās(i).", text: "Katakanlah (Nabi Muhammad), “Aku berlindung kepada Tuhan manusia," },
+        { number: 2, arab: "مَلِكِ النَّاسِۙ", latin: "Malikin-nās(i).", text: "raja manusia," },
+        { number: 3, arab: "اِلٰهِ النَّاسِۙ", latin: "Ilāhin-nās(i).", text: "sembahan manusia" },
+        { number: 4, arab: "مِنْ شَرِّ الْوَسْوَاسِ ەۙ الْخَنَّاسِۖ", latin: "Min syarril-waswāsil-khannās(i).", text: "dari kejahatan (setan) pembisik yang bersembunyi" },
+        { number: 5, arab: "الَّذِيْ يُوَسْوِسُ فِيْ صُدُوْرِ النَّاسِۙ", latin: "Allażī yuwaswisu fī ṣudūrin-nās(i).", text: "yang membisikkan (kejahatan) ke dalam dada manusia," },
+        { number: 6, arab: "مِنَ الْجِنَّةِ وَالنَّاسِ ࣖ", latin: "Minal jinnati wan-nās(i).", text: "dari (golongan) jin dan manusia.”" }
+      ]
+    };
+    if (localVerses[surahNo]) return localVerses[surahNo];
+    return Array.from({ length: sInfo.ayat }, (_, idx) => ({
+      number: idx + 1,
+      arab: `بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ — (QS. ${sInfo.nama} Ayat ${idx + 1})`,
+      latin: `Bacaan latin QS. ${sInfo.nama} ayat ke-${idx + 1}`,
+      text: `Terjemahan Bahasa Indonesia untuk QS. ${sInfo.nama} ayat ke-${idx + 1}. (Pastikan koneksi internet aktif untuk memuat teks Mushaf penuh).`
+    }));
   }
 
-  async function fetchSurahData(surahNo) {
+  function formatIndonesianWaqafHTML(arabText, ayahNumber) {
+    let cleaned = String(arabText || "")
+      .replace(/[\u06DD\u06DE\u06E9]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const waqafRules = [
+      { ch: "\u06D6", title: "Waqaf Shila (صلى) — Utama terus (washal)", cls: "" },
+      { ch: "\u06D7", title: "Waqaf Qila (قلى) — Utama berhenti (waqaf)", cls: "waqaf-stop" },
+      { ch: "\u06D8", title: "Waqaf Lazim (مـ) — Harus berhenti", cls: "waqaf-stop" },
+      { ch: "\u06D9", title: "Laa Waqfa (لا) — Dilarang berhenti", cls: "waqaf-no" },
+      { ch: "\u06DA", title: "Waqaf Jaiz (ج) — Boleh berhenti / terus", cls: "" },
+      { ch: "\u06DB", title: "Waqaf Mu'anaqah (ۛ) — Berhenti di salah satu tanda", cls: "waqaf-stop" },
+      { ch: "\u06DC", title: "Saktah / Sin (ۜ) — Berhenti sejenak tanpa bernapas", cls: "waqaf-stop" },
+      { ch: "\u06E2", title: "Iqlab / Mim Kecil (ۢ)", cls: "" },
+      { ch: "\u06ED", title: "Mim Kecil (ۭ)", cls: "" }
+    ];
+
+    for (const rule of waqafRules) {
+      if (cleaned.includes(rule.ch)) {
+        const clsAttr = rule.cls ? `waqaf-mark ${rule.cls}` : "waqaf-mark";
+        cleaned = cleaned.split(rule.ch).join(`<span class="${clsAttr}" title="${rule.title}">${rule.ch}</span>`);
+      }
+    }
+
+    const arabicDigits = String(ayahNumber).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
+    return `${cleaned} <span class="ayah-end-badge" title="Akhir Ayat ${ayahNumber}">﴿${arabicDigits}﴾</span>`;
+  }
+
+  function escapeRegex(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function highlightSearchMatch(text, query) {
+    const rawText = String(text || "");
+    const q = String(query || "").trim();
+    if (!q) return rawText;
+    const regex = new RegExp(`(${escapeRegex(q)})`, "gi");
+    return rawText.replace(regex, `<mark class="search-highlight">$1</mark>`);
+  }
+
+  async function fetchSurahVerses(surahNo) {
     if (state.mushafCache[surahNo]) return state.mushafCache[surahNo];
 
     try {
       const resEq = await fetch(`https://equran.id/api/v2/surat/${surahNo}`);
       if (resEq.ok) {
         const jsonEq = await resEq.json();
-        if (jsonEq?.data?.ayat && Array.isArray(jsonEq.data.ayat)) {
-          const mapped = jsonEq.data.ayat.map(item => ({
-            no: Number(item.nomorAyat),
-            arab: stripLeadingBasmalah(item.teksArab, surahNo, item.nomorAyat),
+        const ayatList = jsonEq?.data?.ayat || [];
+        if (Array.isArray(ayatList) && ayatList.length > 0) {
+          const mapped = ayatList.map(item => ({
+            number: item.nomorAyat,
+            arab: item.teksArab,
             latin: item.teksLatin || "",
-            terjemahan: item.teksIndonesia
+            text: item.teksIndonesia
           }));
           state.mushafCache[surahNo] = mapped;
           return mapped;
@@ -4143,218 +4004,303 @@
     } catch (e) {}
 
     try {
-      const resCloud = await fetch(`https://api.alquran.cloud/v1/surah/${surahNo}/editions/quran-uthmani,en.transliteration,id.indonesian`);
-      if (resCloud.ok) {
-        const jsonCloud = await resCloud.json();
-        const arabEdition = jsonCloud?.data?.[0]?.ayahs || [];
-        const latinEdition = jsonCloud?.data?.[1]?.ayahs || [];
-        const indoEdition = jsonCloud?.data?.[2]?.ayahs || [];
-        if (arabEdition.length > 0) {
-          const mapped = arabEdition.map((a, idx) => ({
-            no: Number(a.numberInSurah),
-            arab: stripLeadingBasmalah(a.text, surahNo, a.numberInSurah),
-            latin: latinEdition[idx]?.text || "",
-            terjemahan: indoEdition[idx]?.text || ""
-          }));
-          state.mushafCache[surahNo] = mapped;
-          return mapped;
-        }
+      const [resArab, resId, resLatin] = await Promise.all([
+        fetch(`https://api.alquran.cloud/v1/surah/${surahNo}/quran-uthmani`),
+        fetch(`https://api.alquran.cloud/v1/surah/${surahNo}/id.indonesian`),
+        fetch(`https://api.alquran.cloud/v1/surah/${surahNo}/en.transliteration`)
+      ]);
+      const dataArab = await resArab.json();
+      const dataId = await resId.json();
+      const dataLatin = resLatin.ok ? await resLatin.json() : null;
+      if (dataArab.code === 200 && dataId.code === 200) {
+        const verses = dataArab.data.ayahs.map((a, idx) => {
+          let arabText = a.text;
+          if (idx === 0 && Number(surahNo) !== 1 && Number(surahNo) !== 9) {
+            arabText = arabText.replace(/^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/u, "").trim();
+          }
+          return {
+            number: a.numberInSurah,
+            arab: arabText,
+            latin: dataLatin?.data?.ayahs?.[idx]?.text || "",
+            text: dataId.data.ayahs[idx]?.text || ""
+          };
+        });
+        state.mushafCache[surahNo] = verses;
+        return verses;
       }
     } catch (e) {}
 
-    return [];
+    return getSurahLocalFallback(surahNo);
   }
 
-  async function loadAndRenderMushafAyahs(surahNo) {
-    const box = document.getElementById("mushafAyahContainer");
-    if (!box) return;
+  async function renderMushafView(container) {
+    document.getElementById("pageHeaderTitle").textContent = "Mushaf Juz 30";
+    document.getElementById("pageHeaderSub").textContent = "Standar Mushaf Indonesia (Rasm Utsmani, Tanda Waqaf, Latin & Terjemahan Kemenag)";
 
-    const ayahs = await fetchSurahData(surahNo);
-    if (!ayahs || ayahs.length === 0) {
-      box.innerHTML = `<div style="text-align:center;padding:24px;color:var(--danger);font-weight:700;">Gagal memuat teks surah. Pastikan koneksi internet aktif.</div>`;
-      return;
+    const surahSearch = (state.mushafSurahSearch || "").trim().toLowerCase();
+    const ayatSearch = (state.mushafAyatSearch || "").trim();
+
+    const matchedSurahs = JUZ30_SURAHS.filter(s => {
+      if (!surahSearch) return true;
+      const cleanName = s.nama.toLowerCase().replace(/['-]/g, "");
+      const cleanQuery = surahSearch.replace(/['-]/g, "");
+      return (
+        s.nama.toLowerCase().includes(surahSearch) ||
+        cleanName.includes(cleanQuery) ||
+        s.arti.toLowerCase().includes(surahSearch) ||
+        String(s.no) === surahSearch
+      );
+    });
+
+    const dropdownList = matchedSurahs.length > 0 ? matchedSurahs : JUZ30_SURAHS;
+    if (matchedSurahs.length > 0 && !matchedSurahs.some(s => Number(s.no) === Number(state.selectedSurahMushaf))) {
+      state.selectedSurahMushaf = matchedSurahs[0].no;
     }
 
-    const q = (state.mushafAyatSearch || "").trim();
-    let filtered = ayahs;
+    const activeSurah = getSurahByNo(state.selectedSurahMushaf);
 
-    if (q) {
-      const rangeMatch = q.match(/^(\d+)\s*-\s*(\d+)$/);
-      if (rangeMatch) {
-        const start = Number(rangeMatch[1]);
-        const end = Number(rangeMatch[2]);
-        filtered = ayahs.filter(a => a.no >= Math.min(start, end) && a.no <= Math.max(start, end));
-      } else if (/^\d+$/.test(q)) {
-        const targetNo = Number(q);
-        filtered = ayahs.filter(a => a.no === targetNo);
-      } else {
-        const lower = q.toLowerCase();
-        filtered = ayahs.filter(a =>
-          (a.terjemahan || "").toLowerCase().includes(lower) ||
-          (a.latin || "").toLowerCase().includes(lower) ||
-          String(a.no).includes(lower)
-        );
-      }
-    }
-
-    if (filtered.length === 0) {
-      box.innerHTML = `<div style="text-align:center;padding:24px;color:var(--text-muted);font-weight:700;">Tidak ditemukan ayat yang cocok dengan pencarian "${q}".</div>`;
-      return;
-    }
-
-    box.innerHTML = filtered.map(a => `
-      <div style="padding:18px 14px;border-bottom:1px solid #e2e8f0;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <span class="badge badge-lulus">Ayat ${a.no}</span>
+    container.innerHTML = `
+      <div class="modern-workspace-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+          <span class="step-badge" style="margin-bottom:0;"><i class="ri-book-open-fill"></i> Mushaf Standar Indonesia — Juz 'Amma (Surah 78–114)</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.toggleWaqafGuide()">
+            <i class="ri-information-line"></i> ${state.mushafShowWaqafGuide ? 'Tutup Panduan Waqaf' : 'Panduan Tanda Waqaf'}
+          </button>
         </div>
-        <div class="font-arabic" style="text-align:right;margin-bottom:12px;">
-          ${formatArabicWithWaqaf(a.arab, a.no)}
-        </div>
-        ${a.latin ? `
-          <div class="ayah-latin-text">
-            ${highlightTranslationText(a.latin, q)}
+
+        ${state.mushafShowWaqafGuide ? `
+          <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;padding:14px 16px;margin-bottom:14px;">
+            <strong style="font-size:0.82rem;color:var(--primary-dark);display:block;">Keterangan Tanda Waqaf Mushaf Standar Indonesia:</strong>
+            <div class="waqaf-legend-grid">
+              <div class="waqaf-legend-item"><div class="waqaf-symbol-box" style="color:#b45309;">مـ</div><div><strong style="font-size:0.78rem;display:block;">Waqaf Lazim</strong><span style="font-size:0.72rem;color:var(--text-muted);">Harus berhenti</span></div></div>
+              <div class="waqaf-legend-item"><div class="waqaf-symbol-box" style="color:#b45309;">قلى</div><div><strong style="font-size:0.78rem;display:block;">Waqaf Qila (Al-Waqfu Aula)</strong><span style="font-size:0.72rem;color:var(--text-muted);">Lebih utama berhenti</span></div></div>
+              <div class="waqaf-legend-item"><div class="waqaf-symbol-box">صلى</div><div><strong style="font-size:0.78rem;display:block;">Waqaf Shila (Al-Washlu Aula)</strong><span style="font-size:0.72rem;color:var(--text-muted);">Lebih utama terus</span></div></div>
+              <div class="waqaf-legend-item"><div class="waqaf-symbol-box">ج</div><div><strong style="font-size:0.78rem;display:block;">Waqaf Jaiz</strong><span style="font-size:0.72rem;color:var(--text-muted);">Boleh berhenti atau terus</span></div></div>
+              <div class="waqaf-legend-item"><div class="waqaf-symbol-box" style="color:#dc2626;">لا</div><div><strong style="font-size:0.78rem;display:block;">Laa Waqfa</strong><span style="font-size:0.72rem;color:var(--text-muted);">Dilarang berhenti</span></div></div>
+              <div class="waqaf-legend-item"><div class="waqaf-symbol-box" style="color:#b45309;">ۛ ۛ</div><div><strong style="font-size:0.78rem;display:block;">Waqaf Mu'anaqah</strong><span style="font-size:0.72rem;color:var(--text-muted);">Berhenti di salah satu tanda</span></div></div>
+            </div>
           </div>
         ` : ''}
-        <p style="font-size:0.88rem;color:#334155;line-height:1.6;">
-          ${highlightTranslationText(a.terjemahan, q)}
-        </p>
+
+        <div class="mushaf-search-grid">
+          <div class="form-group" style="margin-bottom:0;">
+            <label><i class="ri-search-line"></i> Cari Nama / Nomor Surah</label>
+            <input
+              type="text"
+              id="mushafSurahSearchInput"
+              class="form-control"
+              placeholder="Ketik nama surah (misal: Al-Ikhlas, 112)..."
+              value="${state.mushafSurahSearch || ''}"
+              oninput="window.handleMushafSurahSearch(this.value)"
+            />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label><i class="ri-list-ordered"></i> Pilih Surah (${dropdownList.length})</label>
+            <select class="form-control" onchange="window.changeMushafSurah(this.value)">
+              ${dropdownList.map(s => `<option value="${s.no}" ${Number(s.no) === Number(activeSurah.no) ? 'selected' : ''}>${s.no}. QS. ${s.nama} (${s.arti} • ${s.ayat} Ayat)</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label><i class="ri-filter-3-line"></i> Cari Nomor Ayat / Kata Terjemahan</label>
+            <input
+              type="text"
+              id="mushafAyatSearchInput"
+              class="form-control"
+              placeholder="Contoh: 5 atau kata terjemahan..."
+              value="${state.mushafAyatSearch || ''}"
+              oninput="window.handleMushafAyatSearch(this.value)"
+            />
+          </div>
+        </div>
+
+        ${(surahSearch || ayatSearch) ? `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;margin-bottom:4px;">
+            <span style="font-size:0.78rem;color:var(--primary-dark);font-weight:700;">
+              ${matchedSurahs.length === 0 ? `Surah "${state.mushafSurahSearch}" tidak ditemukan di Juz 30.` : `Menampilkan QS. ${activeSurah.nama}${ayatSearch ? ` • Filter ayat: "${ayatSearch}"` : ''}`}
+            </span>
+            <button type="button" class="btn btn-soft btn-sm" onclick="window.resetMushafSearch()">
+              <i class="ri-refresh-line"></i> Reset Pencarian
+            </button>
+          </div>
+        ` : ''}
+
+        <div class="surah-pill-bar">
+          ${dropdownList.map(s => `
+            <button type="button" class="surah-pill ${Number(s.no) === Number(activeSurah.no) ? 'active' : ''}" onclick="window.changeMushafSurah(${s.no})">
+              ${s.no}. ${s.nama}
+            </button>
+          `).join("")}
+        </div>
       </div>
-    `).join("");
+
+      <div id="mushafVersesContainer">
+        <div class="glass-card" style="text-align:center;padding:30px;">
+          <p style="font-weight:700;color:var(--primary-dark);">Memuat Mushaf QS. ${activeSurah.nama} (${activeSurah.ayat} Ayat)...</p>
+        </div>
+      </div>
+    `;
+
+    const verses = await fetchSurahVerses(activeSurah.no);
+    const vCont = document.getElementById("mushafVersesContainer");
+    if (!vCont) return;
+
+    const qAyatLower = ayatSearch.toLowerCase();
+    const isNumericAyat = /^\d+$/.test(ayatSearch);
+
+    const filteredVerses = verses.filter(v => {
+      if (!ayatSearch) return true;
+      if (isNumericAyat) return Number(v.number) === Number(ayatSearch);
+      return (
+        String(v.number) === ayatSearch ||
+        (v.text || "").toLowerCase().includes(qAyatLower) ||
+        (v.latin || "").toLowerCase().includes(qAyatLower) ||
+        (v.arab || "").includes(ayatSearch)
+      );
+    });
+
+    const showBasmalahBanner = Number(activeSurah.no) !== 1 && Number(activeSurah.no) !== 9 && !ayatSearch;
+
+    vCont.innerHTML = `
+      <div class="hero-banner" style="margin-bottom:14px;">
+        <div class="hero-top">
+          <div>
+            <span class="hero-badge">Surah Ke-${activeSurah.no} • Juz 30</span>
+            <h3>QS. ${activeSurah.nama} (${activeSurah.arti})</h3>
+            <p>${activeSurah.ayat} Ayat • Teks Rasm Utsmani Standar Indonesia, Transliterasi Latin & Terjemahan Kemenag RI</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${activeSurah.no > 78 ? `<button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="window.changeMushafSurah(${activeSurah.no - 1})"><i class="ri-arrow-left-s-line"></i> Surah Sebelumnya</button>` : ''}
+            ${activeSurah.no < 114 ? `<button class="btn btn-sm" style="background:#ffffff;color:var(--primary-dark);" onclick="window.changeMushafSurah(${activeSurah.no + 1})">Surah Berikutnya <i class="ri-arrow-right-s-line"></i></button>` : ''}
+          </div>
+        </div>
+      </div>
+
+      ${showBasmalahBanner ? `
+        <div class="basmalah-card">
+          <div class="basmalah-arabic">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ</div>
+          <div class="basmalah-latin">Bismillāhir-raḥmānir-raḥīm(i) — Dengan nama Allah Yang Maha Pengasih lagi Maha Penyayang</div>
+        </div>
+      ` : ''}
+
+      ${filteredVerses.length === 0 ? `
+        <div class="glass-card" style="text-align:center;padding:28px;">
+          <i class="ri-file-search-line" style="font-size:2.2rem;color:var(--primary-dark);"></i>
+          <h4 style="margin-top:8px;">Ayat "${ayatSearch}" tidak ditemukan pada QS. ${activeSurah.nama}</h4>
+          <p style="font-size:0.84rem;color:var(--text-muted);margin-top:4px;">QS. ${activeSurah.nama} memiliki ${activeSurah.ayat} ayat (Nomor 1 s/d ${activeSurah.ayat}).</p>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="window.handleMushafAyatSearch('')">Tampilkan Semua Ayat</button>
+        </div>
+      ` : filteredVerses.map(v => `
+        <div class="glass-card" style="padding:18px 22px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-lulus">QS. ${activeSurah.nama} • Ayat ${v.number}</span>
+            <span style="font-size:0.72rem;color:var(--text-muted);font-weight:600;">Arahkan kursor / sentuh tanda waqaf hijau untuk arti tanda</span>
+          </div>
+          <p class="font-arabic" style="text-align:right;margin-bottom:14px;">${formatIndonesianWaqafHTML(v.arab, v.number)}</p>
+          ${v.latin ? `<p class="ayah-latin-text">${isNumericAyat ? v.latin : highlightSearchMatch(v.latin, ayatSearch)}</p>` : ''}
+          <p style="font-size:0.9rem;color:#334155;line-height:1.65;border-top:1px solid #f1f5f9;padding-top:10px;">
+            ${isNumericAyat ? v.text : highlightSearchMatch(v.text, ayatSearch)}
+          </p>
+        </div>
+      `).join("")}
+    `;
   }
 
-  window.selectMushafSurah = async function(no) {
+  window.changeMushafSurah = function(no) {
     state.selectedSurahMushaf = Number(no);
-    const surahMeta = getSurahByNo(state.selectedSurahMushaf);
-
-    const dropdown = document.getElementById("mushafSurahDropdown");
-    if (dropdown) dropdown.value = String(state.selectedSurahMushaf);
-
-    const pillBar = document.getElementById("mushafSurahPillBar");
-    if (pillBar) pillBar.innerHTML = buildSurahPillBarHTML();
-
-    const headerCard = document.getElementById("mushafBasmalahHeader");
-    if (headerCard) {
-      headerCard.innerHTML = `
-        <div style="font-size:0.78rem;font-weight:800;color:var(--primary-dark);margin-bottom:4px;">
-          QS. ${surahMeta.nama.toUpperCase()} (${surahMeta.arti}) • SURAH KE-${surahMeta.no} • ${surahMeta.ayat} AYAT
-        </div>
-        <div class="basmalah-arabic">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ</div>
-        <div class="ayah-latin-text" style="margin-top:4px;margin-bottom:2px;">Bismillaahir-rahmaanir-rahiim</div>
-        <div class="basmalah-latin">Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.</div>
-      `;
-    }
-
-    const box = document.getElementById("mushafAyahContainer");
-    if (box) {
-      box.innerHTML = `
-        <div style="text-align:center;padding:28px;color:var(--text-muted);">
-          <i class="ri-loader-4-line" style="font-size:1.8rem;color:var(--primary-dark);"></i>
-          <p style="margin-top:8px;font-weight:700;">Memuat teks Mushaf & terjemahan QS. ${surahMeta.nama}...</p>
-        </div>
-      `;
-    }
-    await loadAndRenderMushafAyahs(state.selectedSurahMushaf);
+    renderApp();
   };
-
   window.toggleWaqafGuide = function() {
     state.mushafShowWaqafGuide = !state.mushafShowWaqafGuide;
     renderApp();
   };
-
   window.handleMushafSurahSearch = function(val) {
     state.mushafSurahSearch = val;
-    const pillBar = document.getElementById("mushafSurahPillBar");
-    if (pillBar) {
-      pillBar.innerHTML = buildSurahPillBarHTML();
-    }
+    renderApp();
+    setTimeout(() => {
+      const inp = document.getElementById("mushafSurahSearchInput");
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    }, 0);
   };
-
   window.handleMushafAyatSearch = function(val) {
     state.mushafAyatSearch = val;
-    loadAndRenderMushafAyahs(state.selectedSurahMushaf);
+    renderApp();
+    setTimeout(() => {
+      const inp = document.getElementById("mushafAyatSearchInput");
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    }, 0);
   };
-
-  window.toggleRegisterUstaz = function(show) {
-    state.showRegisterUstaz = Boolean(show);
+  window.resetMushafSearch = function() {
+    state.mushafSurahSearch = "";
+    state.mushafAyatSearch = "";
     renderApp();
   };
 
-  function renderApp() {
-    if (state.role === "ustaz" && state.currentUser?.id) {
-      const stillExists = (state.db.ustaz || []).some(u => u.id === state.currentUser.id);
-      if (!stillExists) {
-        state.role = "public";
-        state.currentUser = null;
-        state.activeMenu = "beranda";
-        showToast("Sesi berakhir: Akun Ustaz telah dihapus oleh Admin.", true);
-      }
-    }
+  window.toggleRegisterUstaz = function(val) { state.showRegisterUstaz = val; renderApp(); };
 
+  function renderApp() {
     renderNavigation();
     const container = document.getElementById("mainViewContainer");
     if (!container) return;
 
-    const menu = state.activeMenu;
-
-    if (menu === "mushaf") {
-      renderMushafJuz30(container);
-      return;
-    }
-
     if (state.role === "public") {
-      if (menu === "beranda") renderPublicBeranda(container);
-      else if (menu === "input_kode_ruang") renderPublicInputKode(container);
-      else if (menu === "ruang_publik") renderPublicRoomView(container);
-      else if (menu === "setor_hafalan") renderPublicSetorHafalan(container);
-      else if (menu === "materi_publik") renderPublicMateri(container);
-      else if (menu === "login") renderLoginPortal(container);
-      else if (menu === "login_admin") renderLoginAdmin(container);
+      if (state.activeMenu === "beranda") renderPublicBeranda(container);
+      else if (state.activeMenu === "input_kode_ruang") renderPublicInputKode(container);
+      else if (state.activeMenu === "ruang_publik") renderPublicRoomView(container);
+      else if (state.activeMenu === "setor_hafalan") renderPublicSetorHafalan(container);
+      else if (state.activeMenu === "materi_publik") renderPublicMateri(container);
+      else if (state.activeMenu === "mushaf") renderMushafView(container);
+      else if (state.activeMenu === "login") renderLoginPortal(container);
+      else if (state.activeMenu === "login_admin") renderLoginAdmin(container);
       else renderPublicBeranda(container);
       return;
     }
 
     if (state.role === "ustaz") {
-      if (menu === "ustaz_ringkasan") renderUstazRingkasan(container);
-      else if (menu === "ustaz_setoran_audio") renderUstazSetoranAudio(container);
-      else if (menu === "ruang_publik") renderPublicRoomView(container);
+      if (state.activeMenu === "ruang_publik") renderPublicRoomView(container);
+      else if (state.activeMenu === "ustaz_ringkasan") renderUstazRingkasan(container);
+      else if (state.activeMenu === "ustaz_setoran_audio") renderUstazSetoranAudio(container);
+      else if (state.activeMenu === "mushaf") renderMushafView(container);
       else renderUstazRingkasan(container);
       return;
     }
 
     if (state.role === "admin") {
-      if (menu === "admin_overview") renderAdminOverview(container);
-      else if (menu === "admin_ustaz") renderAdminUstaz(container);
-      else if (menu === "admin_ruang") renderAdminRuangPeserta(container);
-      else if (menu === "admin_materi") renderAdminMateri(container);
-      else if (menu === "admin_log") renderAdminLogData(container);
+      if (state.activeMenu === "admin_overview") renderAdminOverview(container);
+      else if (state.activeMenu === "admin_ustaz") renderAdminUstaz(container);
+      else if (state.activeMenu === "admin_ruang") renderAdminRuang(container);
+      else if (state.activeMenu === "admin_materi") renderAdminMateri(container);
+      else if (state.activeMenu === "admin_log") renderAdminLog(container);
+      else if (state.activeMenu === "mushaf") renderMushafView(container);
       else renderAdminOverview(container);
+      return;
     }
   }
 
-  (async function initMurajaahkuApp() {
-    const splashLogo = document.getElementById("splashBrandLogo");
-    if (splashLogo) {
-      splashLogo.onerror = function() { window.handleBrandLogoError(this); };
+  (async function initApp() {
+    const splashSub = document.getElementById("splashStatusText");
+    try {
+      applyAppLogo();
+      const activeLogo = state.appLogoUrl || DEFAULT_LOGO_URL;
+
+      if (splashSub) splashSub.textContent = "Memuat logo & antarmuka aplikasi...";
+      await preloadImageWithTimeout(activeLogo, 1800);
+
+      if (splashSub) splashSub.textContent = "Menghubungkan data ruang belajar...";
+      await autoSetupDatabase();
+
+      applyAppLogo();
+      renderApp();
+    } catch (e) {
+      renderApp();
+    } finally {
+      setTimeout(hideSplashLoader, 250);
     }
-    applyAppLogo();
-
-    const statusEl = document.getElementById("splashStatusText");
-    if (statusEl) statusEl.textContent = "Menghubungkan data & memuat tampilan...";
-
-    // Tunggu inisialisasi database dan preload gambar logo secara paralel (dengan batas waktu aman jika sinyal lemah)
-    const activeLogoUrl = state.appLogoUrl || DEFAULT_LOGO_URL;
-    await Promise.all([
-      Promise.race([
-        autoSetupDatabase(),
-        new Promise(res => setTimeout(res, 3800))
-      ]),
-      preloadImageWithTimeout(activeLogoUrl, 2200)
-    ]);
-
-    renderApp();
-    requestAnimationFrame(() => {
-      setTimeout(hideSplashLoader, 280);
-    });
   })();
 </script>
 </body>
